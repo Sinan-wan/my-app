@@ -129,6 +129,15 @@ input,select,textarea{outline:none}
 .ocr-status{display:none;margin-top:8px;font-size:11px;line-height:1.6;color:var(--pri);background:rgba(255,214,231,.32);border:1px solid rgba(255,170,200,.4);border-radius:10px;padding:8px 10px}
 .ocr-status.show{display:block}
 .ocr-status.err{color:#a83a4a;background:rgba(255,190,200,.3)}
+.bill-prev{margin-top:8px;max-height:230px;overflow-y:auto;border:1px solid var(--pri3);border-radius:11px;background:rgba(255,255,255,.75)}
+.bill-item{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid rgba(255,214,231,.5);font-size:10.5px}
+.bill-item:last-child{border-bottom:0}
+.bill-item .bi-d{color:var(--muted);flex:none;font-size:9.5px}
+.bill-item .bi-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.bill-item .bi-c{flex:none;color:var(--pri);font-size:9.5px}
+.bill-item .bi-a{flex:none;font-weight:800}
+.bill-item .bi-a.income{color:var(--green)}
+.bill-item .bi-a.expense{color:var(--red)}
 .nl-tag{display:inline-block;padding:3px 8px;border-radius:8px;background:var(--pri3);color:var(--pri);font-size:10px;font-weight:700;margin:2px 4px 2px 0}
 
 /* 理财：上下排列 */
@@ -659,7 +668,7 @@ function rBudget(){
 }
 function rAccount(){
   const accs=inBook(DB.accounts),net=accs.reduce((s,a)=>s+acctCurrent(a),0);
-  const icons={bank:'🏦',wechat:'💬',alipay:'🅰️',cash:'💵'};
+  const icons={bank:'🏦',wechat:'💬',alipay:'🅰️',cash:'💵',other:'💳'};
   const rows=accs.map(a=>`<div class="card" style="margin-bottom:8px"><div style="font-weight:800;font-size:14px;margin-bottom:8px">${icons[a.type]||'💳'} ${a.name}</div>
     <div style="display:flex;justify-content:space-between;gap:8px"><div style="flex:1"><div class="muted">初始金额（可修改）</div><div class="inline-num" data-init="${a.id}" title="点击修改">${money(a.initBalance)}</div></div>
     <div style="flex:1;text-align:right"><div class="muted">当前金额（明细统计）</div><div style="font-weight:800;font-size:16px;color:var(--pri)">${money(acctCurrent(a))}</div></div></div></div>`).join('');
@@ -674,7 +683,7 @@ function rAccount(){
 }
 function addAccountDialog(){
   openSheet(`<h3>添加账户</h3><div class="field"><label>账户名称</label><input id="naName" placeholder="例如：建设银行"></div>
-    <div class="field"><label>账户类型</label><select id="naType"><option value="bank">银行卡</option><option value="wechat">微信</option><option value="alipay">支付宝</option><option value="cash">现金</option></select></div>
+    <div class="field"><label>账户类型</label><select id="naType"><option value="bank">银行卡</option><option value="wechat">微信</option><option value="alipay">支付宝</option><option value="cash">现金</option><option value="other">其他账户</option></select></div>
     <div class="field"><label>初始金额</label><input id="naBal" type="number" step="0.01" value="0"></div>
     <button class="btn add" id="naOk">保存</button><button class="close" onclick="closeSheet()">✕</button>`);
   $('naOk').onclick=()=>{
@@ -863,7 +872,8 @@ function rSettings(){
   <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div></div>
   <div class="card"><h3 class="fold-title" id="foldSql">首次使用 · 建表 SQL <span class="arrow">▸ 点击展开</span></h3><div class="hint">在 Supabase 执行建表语句后即可启用云端同步</div></div>
   <div class="card"><h3>数据导入 / 导出</h3><div class="btn-row"><button class="btn add" id="expData">导出数据（JSON）</button><button class="btn sec" id="impData">导入数据</button></div>
-    <div class="hint" style="margin-top:8px">导出包含全部账本的账目、账户、预算、目标等完整备份；导入会覆盖当前浏览器数据。</div></div>
+    <button class="btn sec" id="billImpBtn" style="width:100%;margin-top:8px">📄 导入账单并识别（微信 / 支付宝 / 银行卡）</button>
+    <div class="hint" style="margin-top:8px">导出包含全部账本的账目、账户、预算、目标等完整备份；导入会覆盖当前浏览器数据。账单导入支持 Excel / CSV / PDF / 图片，自动识别消费明细。</div></div>
   <div class="card"><h3>关于数据</h3><div class="hint">登录并配置云端后数据可上传到你的 Supabase 云端实现跨设备同步；未登录时数据仅存本机浏览器 localStorage。各账本数据相互隔离。</div></div>`);
   $('foldCloud').onclick=cloudSheet;
   $('foldSql').onclick=sqlSheet;
@@ -872,6 +882,7 @@ function rSettings(){
   $('newBook').onclick=newBookDialog;
   $('expData').onclick=exportData;
   $('impData').onclick=importData;
+  $('billImpBtn').onclick=billImportDialog;
 }
 function cloudSheet(){
   openSheet(`<h3>账号与云端</h3><div class="hint" style="margin-bottom:10px">当前账号：<b>${loggedIn()?CLOUD.user.email:'未登录'}</b>　点击首页头像也可登录/注册</div>
@@ -916,6 +927,279 @@ function importData(){
     r.readAsText(f);
   };
   inp.click();
+}
+/* ===== 账单导入：微信/支付宝 Excel·CSV、银行 PDF、图片 OCR ===== */
+function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+const LIB_SRC={
+  xlsx:['https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js','https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'],
+  pdf:['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js']
+};
+const PDF_WORKERS=['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'];
+let _libProm={};
+function _injectScript(url){
+  return new Promise((res,rej)=>{
+    const s=document.createElement('script');s.src=url;
+    s.onload=()=>res();s.onerror=()=>rej(new Error('load fail'));
+    document.head.appendChild(s);
+  });
+}
+function loadLib(key){
+  if(key==='xlsx'&&window.XLSX)return Promise.resolve();
+  if(key==='pdf'&&(window.pdfjsLib||window.pdfjs))return Promise.resolve();
+  if(_libProm[key])return _libProm[key];
+  _libProm[key]=(async()=>{
+    let lastErr;
+    for(const url of LIB_SRC[key]){
+      try{await _injectScript(url);if(key==='xlsx'&&window.XLSX)return;if(key==='pdf'&&(window.pdfjsLib||window.pdfjs))return}
+      catch(e){lastErr=e}
+    }
+    _libProm[key]=null;
+    throw new Error('组件加载失败，请检查网络后重试');
+  })();
+  return _libProm[key];
+}
+function billNormDate(str){
+  if(!str)return '';
+  const s=String(str).trim();
+  // Excel 日期序列号（约 20000~60000）→ 日期
+  if(/^\d{5}(?:\.\d+)?$/.test(s)){
+    const n=parseFloat(s);
+    if(n>20000&&n<60000){
+      const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*86400000);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+    }
+  }
+  let m=s.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  if(!m)m=s.match(/(\d{1,2})[-/.月](\d{1,2})\s*(?:日)?/);
+  if(!m)return '';
+  if(m.length===4)return `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
+  const y=new Date().getFullYear();
+  return `${y}-${String(m[1]).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`;
+}
+function billAmt(str){
+  if(str==null)return 0;
+  const s=String(str).replace(/[,，\s¥￥]/g,'');
+  const m=s.match(/-?\d+(?:\.\d{1,2})?/);
+  return m?Math.abs(parseFloat(m[0])):0;
+}
+const BILL_CAT_RULES=[
+  [/星巴克|瑞幸|麦当劳|肯德基|海底捞|外卖|美团|饿了么|咖啡|奶茶|餐饮|食堂|饭店|餐厅/,'餐饮'],
+  [/滴滴|打车|地铁|公交|加油|高铁|机票|12306|停车|出租/,'交通'],
+  [/淘宝|京东|拼多多|天猫|购物|商场|服饰|超市|便利店|便利店/,'购物'],
+  [/电影|影院|游戏|KTV|旅游|门票/,'娱乐'],
+  [/房租|物业|水电|燃气|宽带/,'居住'],
+  [/书店|图书|网课|培训|教育|学费|文具/,'学习']
+];
+function billCat(note,type){
+  const txt=note||'';
+  let cat='';
+  if(type==='expense'){for(const [re,c] of BILL_CAT_RULES){if(re.test(txt)){cat=c;break}}}
+  if(!cat)cat=parseNL(txt).cat;
+  if(type==='income'&&!INC_CATS.includes(cat))cat='一次性收入';
+  if(type==='expense'&&!EXP_CATS.includes(cat))cat='其他支出';
+  return cat;
+}
+function billAccount(src,row){
+  const txt=(row||[]).join(' ');
+  if(/微信|零钱|weixin/i.test(txt)||src==='wechat')return '微信';
+  if(/支付宝|花呗|余额宝|alipay/i.test(txt)||src==='alipay')return '支付宝';
+  if(/银行|bank|银联|信用卡|储蓄卡/i.test(txt)||src==='bank')return '银行卡';
+  return '其他账户';
+}
+function billDetectSource(res){
+  const text=(res.rows?res.rows.map(r=>(r||[]).join(' ')).join(' '):(res.lines||[]).join(' ')).slice(0,4000);
+  if(/微信支付|微信账单|微信昵称|零钱明细|weixin pay/i.test(text))return 'wechat';
+  if(/支付宝|alipay|余额宝|花呗|蚂蚁/i.test(text))return 'alipay';
+  if(/银行|bank statement|银行卡|信用卡|储蓄卡|对账单/i.test(text))return 'bank';
+  return 'auto';
+}
+/* 从文本行数组（PDF/OCR）提取明细 */
+function billFromLines(lines,src){
+  const out=[];
+  lines.forEach(raw=>{
+    const s=String(raw||'').trim();
+    if(s.length<6)return;
+    let date=billNormDate(s);
+    if(date&&!/^20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date))date='';
+    if(!date)return;
+    // 先剔除日期/时间，避免年份(2024)、月日被当成金额
+    let body=s.replace(/(20\d{2})[-/.年]\d{1,2}[-/.月]\d{1,2}(?:日)?\s*\d{0,2}:?\d{0,2}:?\d{0,2}/,' ')
+                .replace(/^\s*\d{1,2}[-/.月]\d{1,2}(?:日)?\s*/,'')
+                .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g,' ');
+    // 金额：银行流水常有「交易金额 + 余额」两列，优先带负号的交易额，否则取第一个
+    // 只认「像金额」的数字：带两位小数 / 带 ¥ / 带元，避免把年份、编号、表头数字当金额
+    const amtTokens=body.match(/-?[¥￥]\s*\d+(?:\.\d{1,2})?|-?\d+\.\d{2}\b|-?\d+(?:\.\d{1,2})?\s*元/g)||[];
+    const all=amtTokens.map(billAmt).filter(a=>a>0);
+    if(!all.length)return;
+    const neg=amtTokens.filter(t=>/^-\s/.test(t)).map(billAmt).filter(a=>a>0);
+    const amt=neg.length?neg[0]:all[0];
+    if(amt<=0||amt>10000000)return;
+    const incomeKw=/(?:退款|收款|收入|入账|转入|返还|退回|工资|报销|存入|利息|refund|deposit|salary|income|credit|cr\b)/i.test(s);
+    const expenseKw=/(?:支出|消费|付款|转出|借|payment|debit|dr\b)/i.test(s);
+    const type=(incomeKw&&!expenseKw)?'income':'expense';
+    let note=body.replace(/-?[¥￥]\s*\d+(?:\.\d{1,2})?|-?\d+\.\d{2}\b|-?\d+(?:\.\d{1,2})?\s*元/g,' ')
+      .replace(/\b\d{6,}\b/g,' ').replace(/[■□\uFFFD]/g,'').replace(/[|｜\s,，:：;；·]+/g,' ').trim();
+    if(note.length>30)note=note.slice(0,30);
+    if(!note)note='账单消费';
+    out.push({date,amt,type,cat:billCat(note,type),note,account:billAccount(src,[s])});
+  });
+  return out;
+}
+/* 从表格（Excel/CSV 二维数组）提取明细，自动定位表头列 */
+function billFromRows(rows,src){
+  const lines=rows.map(r=>(r||[]).join(' ')).filter(s=>s&&s.trim());
+  let headIdx=-1,cols=null;
+  for(let i=0;i<Math.min(lines.length,25);i++){
+    const L=lines[i];
+    if(!/时间|日期/.test(L)||!/金额/.test(L))continue;
+    const parts=(rows[i]||[]).map(String);
+    const find=(...kw)=>parts.findIndex(c=>kw.some(k=>c.includes(k)));
+    const c={
+      date:find('交易时间','交易日期','日期','时间','记账日期'),
+      amt:find('金额','发生额','交易金额','收支金额'),
+      io:find('收/支','收\\支','收支','方向','借贷标志'),
+      note:find('商品','商品名称','交易对方','对方','摘要','备注','说明','商户','用途'),
+      acc:find('支付方式','收/付款方式','付款方式','账户','交易渠道')
+    };
+    if(c.date>=0&&c.amt>=0){headIdx=i;cols=c;break}
+  }
+  const out=[];
+  if(headIdx<0)return billFromLines(lines,src);
+  for(let i=headIdx+1;i<rows.length;i++){
+    const r=(rows[i]||[]).map(x=>String(x==null?'':x).trim());
+    const raw=r.join(' ');
+    if(!raw.replace(/[\s,，]/g,''))continue;
+    let date=billNormDate(cols.date>=0?r[cols.date]:'')||billNormDate(raw);
+    if(date&&!/^20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date))date='';
+    if(!date)continue;
+    let amt=billAmt(cols.amt>=0?r[cols.amt]:'');
+    if(!amt){const mm=raw.match(/\d+(?:\.\d{1,2})?/g);if(mm)amt=Math.max(...mm.map(billAmt).filter(a=>a>0))}
+    if(!amt||amt>10000000)continue;
+    const io=cols.io>=0?r[cols.io]:'';
+    let type;
+    if(/收入|收款|退款|转入|存入|入账/.test(io)||/收入/.test(raw)&&!/支出/.test(raw))type='income';
+    else type='expense';
+    // 「不计收支 / 中性」行跳过
+    if(/^(?:\/|不计|其他|中性)$/.test(io))continue;
+    let note=cols.note>=0?r[cols.note]:'';
+    if(!note)note=(r.find(c=>/[\u4e00-\u9fa5]/.test(c)&&c.length>1)||'').slice(0,30)||'账单消费';
+    if(note.length>30)note=note.slice(0,30);
+    out.push({date,amt,type,cat:billCat(note,type),note,account:billAccount(src,r)});
+  }
+  return out;
+}
+/* 读取文件为文本行或二维数组 */
+async function billReadFile(file,onProgress){
+  const name=(file.name||'').toLowerCase(),buf=await file.arrayBuffer();
+  if(/\.(xlsx|xls|csv|txt)$/.test(name)||file.type==='text/csv'){
+    await loadLib('xlsx');
+    let wb;
+    if(/\.(csv|txt)$/.test(name)){
+      // 微信/支付宝导出的 CSV 常见 GBK/GB18030 编码，先尝试 UTF-8，乱码则回退
+      let text;
+      try{text=new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(buf))}
+      catch(e){try{text=new TextDecoder('gb18030').decode(new Uint8Array(buf))}catch(e2){text=new TextDecoder('utf-8').decode(new Uint8Array(buf))}}
+      wb=XLSX.read(text,{type:'string',raw:true});
+    }else{
+      wb=XLSX.read(buf,{type:'array',raw:true,cellDates:false});
+    }
+    const sh=wb.Sheets[wb.SheetNames[0]];
+    const rows=XLSX.utils.sheet_to_json(sh,{header:1,defval:'',blankrows:false,raw:true});
+    return {rows};
+  }
+  if(/\.pdf$/.test(name)||file.type==='application/pdf'){
+    await loadLib('pdf');
+    const pdfjs=window.pdfjsLib||window.pdfjs;
+    if(!pdfjs)throw new Error('PDF 组件加载失败');
+    if(pdfjs.GlobalWorkerOptions)pdfjs.GlobalWorkerOptions.workerSrc=PDF_WORKERS[0];
+    const doc=await pdfjs.getDocument({
+      data:new Uint8Array(buf),
+      cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+      cMapPacked:true,
+      useSystemFonts:true
+    }).promise;
+    let all=[];
+    for(let i=1;i<=doc.numPages;i++){
+      if(onProgress)onProgress(i/doc.numPages,`正在读取 PDF 第 ${i}/${doc.numPages} 页`);
+      const page=await doc.getPage(i);
+      const tc=await page.getTextContent();
+      let line='',lastY=null;
+      tc.items.forEach(it=>{
+        const y=it.transform&&it.transform[5];
+        if(lastY!==null&&y!=null&&Math.abs(y-lastY)>3){if(line.trim())all.push(line.trim());line=''}
+        line+=(it.str||'')+' ';if(y!=null)lastY=y;
+      });
+      if(line.trim())all.push(line.trim());
+    }
+    const text=all.join('\n');
+    if(text.replace(/[\s\W]/g,'').length<20){
+      if(onProgress)onProgress(0,'PDF 无文字层，正在转为图片识别…');
+      // 扫描版 PDF：渲染首页为图片后 OCR
+      const page=await doc.getPage(1);
+      const vp=page.getViewport({scale:1.6});
+      const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+      await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+      const blob=await new Promise(res=>cv.toBlob(res,'image/png'));
+      const ocrText=await recognizeImage(blob,onProgress);
+      return {lines:(ocrText||'').split(/\r?\n/).filter(s=>s.trim())};
+    }
+    return {lines:all.filter(s=>s.trim())};
+  }
+  if(/^image\//.test(file.type)||/\.(png|jpe?g|webp|bmp|gif)$/.test(name)){
+    if(onProgress)onProgress(0,'正在识别账单图片…');
+    const text=await recognizeImage(file,onProgress);
+    return {lines:(text||'').split(/\r?\n/).filter(s=>s.trim())};
+  }
+  throw new Error('不支持的文件格式（支持 Excel/CSV/PDF/图片）');
+}
+/* 去重并按当前账本写入 */
+let billPreview=[];
+function billImportDialog(){
+  openSheet(`<h3>导入账单 · 自动识别消费明细</h3>
+    <div class="hint" style="margin-bottom:10px">支持微信 / 支付宝账单（Excel、CSV、PDF）、银行卡账单（PDF），以及账单截图（图片）。文件仅在浏览器本地解析，不会上传。</div>
+    <div class="field"><label>账单来源</label><select id="billSrc"><option value="auto">自动识别</option><option value="wechat">微信支付</option><option value="alipay">支付宝</option><option value="bank">银行卡</option></select></div>
+    <div class="field"><label>选择账单文件</label><input type="file" id="billFile" accept=".xlsx,.xls,.csv,.txt,.pdf,image/*"></div>
+    <div class="btn-row"><button class="btn add" id="billGo">🔍 识别明细</button><button class="btn sec" id="billImport" style="display:none">导入</button></div>
+    <div class="ocr-status" id="billStatus"></div>
+    <div id="billResult"></div>
+    <button class="close" onclick="closeSheet()">✕</button>`);
+  $('billGo').onclick=()=>{
+    const f=$('billFile').files&&$('billFile').files[0];
+    const st=$('billStatus');
+    if(!f){st.className='ocr-status show err';st.textContent='请先选择账单文件';return}
+    st.className='ocr-status show';st.textContent='⏳ 正在解析账单…';
+    $('billGo').disabled=true;$('billImport').style.display='none';
+    billReadFile(f,(p,msg)=>{st.textContent=`⏳ ${msg||'解析中'}…${p?Math.round(p*100)+'%':''}`})
+      .then(res=>{
+        $('billGo').disabled=false;
+        let src=$('billSrc').value;
+        if(src==='auto')src=billDetectSource(res);
+        const items=res.rows?billFromRows(res.rows,src):billFromLines(res.lines||[],src);
+        billPreview=items;
+        if(!items.length){st.className='ocr-status show err';st.textContent='未识别到有效明细，请确认文件包含日期与金额，或改用图片导入';return}
+        st.className='ocr-status show';st.textContent=`✓ 识别到 ${items.length} 笔明细，请核对后导入（自动跳过重复）`;
+        $('billResult').innerHTML=`<div class="hint" style="margin-top:10px">预览（最多显示 12 笔）：</div><div class="bill-prev">${items.slice(0,12).map((d,i)=>`<div class="bill-item"><span class="bi-d">${d.date}</span><span class="bi-n">${escHtml(d.note)}</span><span class="bi-c">${d.cat}</span><span class="bi-a ${d.type}">${d.type==='income'?'+':'−'}${money(d.amt)}</span></div>`).join('')}</div>`;
+        $('billImport').style.display='inline-block';$('billImport').textContent=`导入 ${items.length} 笔`;
+      }).catch(err=>{
+        $('billGo').disabled=false;
+        st.className='ocr-status show err';st.textContent='识别失败：'+(err.message||'未知错误');
+      });
+  };
+  $('billImport').onclick=()=>{
+    if(!billPreview.length){toast('没有可导入的明细');return}
+    const existing=new Set(inBook(DB.tx).map(t=>[t.date,t.amt,t.note].join('|')));
+    let added=0;
+    billPreview.forEach(d=>{
+      const key=[d.date,d.amt,d.note].join('|');
+      if(existing.has(key))return;
+      existing.add(key);
+      let acc=inBook(DB.accounts).find(a=>a.name===d.account);
+      if(!acc){acc={id:bid()+'-a'+Date.now()+'-'+added,bookId:bid(),name:d.account,type:'other',initBalance:0};DB.accounts.push(acc)}
+      DB.tx.unshift({id:bid()+'-t'+Date.now()+'-'+added,bookId:bid(),type:d.type,cat:d.cat,note:d.note,amt:d.amt,date:d.date,accountId:acc.id,accountName:acc.name});
+      added++;
+    });
+    save();closeSheet();go('detail');toast(`✓ 已导入 ${added} 笔明细${billPreview.length-added?'（跳过 '+(billPreview.length-added)+' 笔重复）':''}`);
+  };
 }
 function delBook(id){
   if(DB.books.length<=1){toast('至少保留一个账本');return}
