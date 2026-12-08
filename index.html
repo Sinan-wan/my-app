@@ -199,7 +199,7 @@ input,select,textarea{outline:none}
   .side-head .brand::before{content:"🌸";font-size:20px}
   .side-head .side-sub{display:none}
   .side-book{font-size:11px;padding:8px 2px}
-  .side-nav a{font-size:10.5px;padding:11px 2px;margin-bottom:8px}
+  .side-nav a{font-size:10.5px;padding:4px 2px;margin-bottom:1px;line-height:1.3}
   .side-account{font-size:9px;padding:8px 0 0}
   .content{margin-left:78px;padding:14px 10px 50px}
   .fab{right:14px;bottom:18px}
@@ -882,17 +882,19 @@ function rSettings(){
   <div class="card"><h3>我的账本</h3>${books}<button class="btn add" id="newBook">＋ 新建账本</button></div>
   <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div></div>
   <div class="card"><h3 class="fold-title" id="foldSql">首次使用 · 建表 SQL <span class="arrow">▸ 点击展开</span></h3><div class="hint">在 Supabase 执行建表语句后即可启用云端同步</div></div>
-  <div class="card"><h3>数据导入 / 导出</h3><div class="btn-row"><button class="btn add" id="expData" style="flex:1">导出数据（JSON）</button></div>
-    <button class="btn sec" id="billImpBtn" style="width:100%;margin-top:8px">📄 导入账单并识别（微信 / 支付宝 / 银行卡）</button>
-    <div class="hint" style="margin-top:8px">导出包含全部账本的账目、账户、预算、目标等完整备份。账单导入支持 Excel / CSV / PDF / 图片，自动识别消费明细，并按交易单号或交易时间+金额自动去重。</div></div>
+  <div class="card"><h3>数据导入 / 导出</h3>
+    <button class="btn sec" id="billImpBtn" style="width:100%">导入账单并识别</button>
+    <div class="btn-row"><button class="btn add" id="expData" style="flex:1">导出数据</button><button class="btn sec" id="impData" style="flex:1">导入数据</button></div>
+    <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV / PDF / 图片），自动识别消费明细并按交易单号或交易时间+金额去重；导出为完整 JSON 备份；导入数据会覆盖当前浏览器数据。</div></div>
   <div class="card"><h3>关于数据</h3><div class="hint">登录并配置云端后数据可上传到你的 Supabase 云端实现跨设备同步；未登录时数据仅存本机浏览器 localStorage。各账本数据相互隔离。</div></div>`);
   $('foldCloud').onclick=cloudSheet;
   $('foldSql').onclick=sqlSheet;
   $('content').querySelectorAll('[data-b]').forEach(el=>el.onclick=e=>{if(e.target.dataset.delbook)return;switchBook(el.dataset.b)});
   $('content').querySelectorAll('[data-delbook]').forEach(el=>el.onclick=()=>delBook(el.dataset.delbook));
   $('newBook').onclick=newBookDialog;
-  $('expData').onclick=exportData;
   $('billImpBtn').onclick=billImportDialog;
+  $('expData').onclick=exportData;
+  $('impData').onclick=importData;
 }
 function cloudSheet(){
   openSheet(`<h3>账号与云端</h3><div class="hint" style="margin-bottom:10px">当前账号：<b>${loggedIn()?CLOUD.user.email:'未登录'}</b>　点击首页头像也可登录/注册</div>
