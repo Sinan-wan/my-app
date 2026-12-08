@@ -167,6 +167,7 @@ input,select,textarea{outline:none}
 .field{margin-bottom:11px}
 .field label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}
 .field input,.field select,.field textarea{width:100%;border:1px solid var(--pri3);border-radius:11px;padding:10px 12px;font-size:13px;background:rgba(255,255,255,.85)}
+.field input.emoji-in{font-size:19px;line-height:1.35;text-align:center;letter-spacing:2px}
 
 /* 弹窗 */
 .mask{position:fixed;inset:0;background:rgba(106,74,92,.35);backdrop-filter:blur(3px);z-index:200;display:none;align-items:flex-end;justify-content:center}
@@ -1275,14 +1276,18 @@ function bookDialog(){
 }
 $('bookBtn').onclick=bookDialog;
 function newBookDialog(){
-  openSheet(`<h3>新建账本</h3><div class="field"><label>账本名称</label><input id="nbName" placeholder="例如：结婚基金"></div><div class="field"><label>图标</label><select id="nbEmoji"><option>🌸</option><option>✈️</option><option>🏠</option><option>🎯</option><option>💎</option><option>🐷</option></select></div><button class="btn add" id="nbOk">创建并切换</button><button class="close" onclick="closeSheet()">✕</button>`);
+  openSheet(`<h3>新建账本</h3><div class="field"><label>账本名称</label><input id="nbName" placeholder="例如：结婚基金"></div><div class="field"><label>图标</label><input id="nbEmoji" class="emoji-in" value="🌸" placeholder="用输入法输入任意图标或表情" autocomplete="off"><div class="hint" style="margin-top:6px">支持输入法中的任意符号、图标和表情，如 🌸 ✈️ 🏠 🎯 🐷 🍰</div></div><button class="btn add" id="nbOk">创建并切换</button><button class="close" onclick="closeSheet()">✕</button>`);
   $('nbOk').onclick=()=>{
     const name=$('nbName').value.trim();if(!name){toast('请输入名称');return}
-    const id='b'+Date.now();DB.books.push({id,name,emoji:$('nbEmoji').value});
+    let emo=($('nbEmoji').value||'').trim();
+    if(emo){try{emo=[...new Intl.Segmenter('zh',{granularity:'grapheme'}).segment(emo)][0].segment}catch(e){emo=Array.from(emo)[0]||''}}
+    if(!emo)emo='🌸';
+    const id='b'+Date.now();DB.books.push({id,name,emoji:emo});
     DB.accounts.push({id:id+'-a1',bookId:id,name:'默认账户',type:'bank',initBalance:0});
     DB.budgets.push({bookId:id,values:{}});DB.holdings.push({bookId:id,goldQty:0,goldAmt:0,fundAmt:0,products:[]});
     save();switchBook(id);
   };
+  $('nbEmoji').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('nbOk').click()}};
 }
 function authDialog(mode){
   const signup=mode==='signup';
