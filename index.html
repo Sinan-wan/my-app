@@ -125,6 +125,10 @@ input,select,textarea{outline:none}
 /* 一句话记账 */
 .nl-row{display:flex;gap:7px;align-items:center}
 .nl-row input{flex:1;min-width:0;border:1px solid var(--pri3);border-radius:11px;padding:10px 12px;font-size:12.5px;background:rgba(255,255,255,.85)}
+.mini-btn.cam{flex:none;padding:6px 9px;font-size:15px;background:var(--grad2);color:#8a4a68;box-shadow:0 3px 8px rgba(167,139,250,.3)}
+.ocr-status{display:none;margin-top:8px;font-size:11px;line-height:1.6;color:var(--pri);background:rgba(255,214,231,.32);border:1px solid rgba(255,170,200,.4);border-radius:10px;padding:8px 10px}
+.ocr-status.show{display:block}
+.ocr-status.err{color:#a83a4a;background:rgba(255,190,200,.3)}
 .nl-tag{display:inline-block;padding:3px 8px;border-radius:8px;background:var(--pri3);color:var(--pri);font-size:10px;font-weight:700;margin:2px 4px 2px 0}
 
 /* 理财：上下排列 */
@@ -438,13 +442,74 @@ function parseNL(text){
   else if(/昨天/.test(s)){dt.setDate(dt.getDate()-1);date=dstr(dt)}
   return {type,cat,amt,account,date,note:s};
 }
+/* 支付截图 OCR 文本解析：复用 parseNL 并对截图常见格式做增强 */
+function parseReceipt(ocrText){
+  const s=(ocrText||'').replace(/\s+/g,' ').trim();
+  const p=parseNL(s);
+  // 金额提取：带来源权重，优先 ¥/关键词，其次带两位小数的数字；排除年份、时间、订单号
+  const cands=[];
+  let m;
+  const reCur=/[¥￥]\s*(\d+(?:\.\d{1,2})?)/g;
+  while((m=reCur.exec(s)))cands.push({v:parseFloat(m[1]),w:100});
+  const reKw=/(?:金额|合计|实付|付款|支付|收款|收入|转账)[^\d]{0,6}(\d+(?:\.\d{1,2})?)/g;
+  while((m=reKw.exec(s)))cands.push({v:parseFloat(m[1]),w:50});
+  const reDec=/\b(\d+\.\d{1,2})\b/g;
+  while((m=reDec.exec(s))){const v=parseFloat(m[1]);if(v>0&&v<100000)cands.push({v,w:20})}
+  const reInt=/\b(\d{1,6})\b/g;
+  while((m=reInt.exec(s))){const v=parseInt(m[1]);if(v>=1900&&v<=2100)continue;if(v>0&&v<100000)cands.push({v,w:2})}
+  if(cands.length){cands.sort((a,b)=>b.w-a.w||b.v-a.v);p.amt=cands[0].v}
+  // 账户识别增强
+  if(/微信|weixin|零钱/i.test(s))p.account='微信';
+  else if(/支付宝|alipay|花呗/i.test(s))p.account='支付宝';
+  else if(/银行|银行卡|招行|招商|工商银行|建设银行/i.test(s))p.account='银行';
+  // 分类：从商户名推断
+  const merchantRules=[
+    [/星巴克|瑞幸|奶茶|咖啡|麦当劳|肯德基|海底捞|外卖|美团|饿了么|餐|饭店|超市|便利店/,'餐饮'],
+    [/淘宝|京东|拼多多|天猫|购物|商场|服饰|衣/,'购物'],
+    [/滴滴|打车|地铁|公交|加油|高铁|机票|12306/,'交通'],
+    [/电影|影院|游戏|KTV|旅游/,'娱乐'],
+    [/房租|物业|水电|电费|燃气/,'居住'],
+    [/书店|图书|网课|培训|教育/,'学习']
+  ];
+  if(p.cat==='其他支出'){for(const [re,c] of merchantRules){if(re.test(s)){p.cat=c;break}}}
+  // 方向：退款/收款/入账视为收入
+  const income=/(?:退款|收款|入账|收到|返还|退回)/.test(s);
+  p.type=income?'income':'expense';
+  if(income&&!INC_CATS.includes(p.cat))p.cat='一次性收入';
+  p.note=s.slice(0,40)||'支付截图';
+  return p;
+}
+/* Tesseract.js 按需加载（首次识别才下载，不阻塞页面） */
+let _tess=null,_tessLoading=null;
+function loadTesseract(){
+  if(window.Tesseract)return Promise.resolve(window.Tesseract);
+  if(_tessLoading)return _tessLoading;
+  _tessLoading=new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload=()=>resolve(window.Tesseract);
+    s.onerror=()=>reject(new Error('识别引擎加载失败，请检查网络后重试'));
+    document.head.appendChild(s);
+  });
+  return _tessLoading;
+}
+async function recognizeImage(file,onProgress){
+  const T=await loadTesseract();
+  const worker=await T.createWorker('chi_sim+eng',1,{
+    logger:m=>{if(onProgress&&m&&m.status)onProgress(m.progress||0,m.status)}
+  });
+  try{
+    const {data}=await worker.recognize(file);
+    return (data&&data.text)||'';
+  }finally{await worker.terminate()}
+}
 let nlLast=null;
 function rDetail(){
   let tx=inBook(DB.tx).slice().sort((a,b)=>b.date.localeCompare(a.date));
   if(fltType!=='all')tx=tx.filter(t=>t.type===fltType);
   const list=tx.map(t=>`<div class="row edit-row" data-edit="${t.id}" title="点击修改"><div class="ico">${(CATS[t.cat]||CATS['其他支出']).e}</div><div class="nm"><b>${t.note}</b><small>${t.cat} · ${t.date}${t.accountName?' · '+t.accountName:''}</small></div><div class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'−'}${money(t.amt)}</div><button class="mini-btn danger" data-deltx="${t.id}">删除</button></div>`).join('')||'<div class="empty">暂无账目</div>';
   const preview=nlLast?`<div style="margin-top:10px"><span class="nl-tag">${nlLast.type==='income'?'收入':'支出'}</span><span class="nl-tag">${nlLast.cat}</span><span class="nl-tag">${nlLast.account||'默认账户'}</span><span class="nl-tag">${money(nlLast.amt)}</span><span class="nl-tag">${nlLast.date}</span></div>`:'';
-  page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" placeholder="例如：微信买东西10元"><button class="mini-btn add" id="nlGo">记入</button></div><div class="hint" style="margin-top:6px">试试「昨天打车35块」「支付宝吃饭28元」「工资到账8000」，AI 自动识别类型 / 分类 / 账户 / 金额。</div>${preview}</div>
+  page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" placeholder="输入一句话，或上传支付截图"><button class="mini-btn cam" id="nlCam" title="上传支付截图识别">📷</button><button class="mini-btn add" id="nlGo">记入</button></div><input type="file" id="nlFile" accept="image/*" style="display:none"><div class="ocr-status" id="ocrStatus"></div><div class="hint" style="margin-top:6px">试试「昨天打车35块」「支付宝吃饭28元」，或点 📷 上传支付截图，AI 自动识别类型 / 分类 / 账户 / 金额。</div>${preview}</div>
   <div class="card"><div class="filters"><button class="${fltType==='all'?'on':''}" data-f="all">全部</button><button class="${fltType==='expense'?'on':''}" data-f="expense">支出</button><button class="${fltType==='income'?'on':''}" data-f="income">收入</button></div>${list}</div>`);
   $('content').querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{fltType=b.dataset.f;rDetail()});
   $('nlGo').onclick=()=>{
@@ -454,6 +519,48 @@ function rDetail(){
     if(!acc){acc={id:bid()+'-a'+Date.now(),bookId:bid(),name:p.account||'默认账户',type:'bank',initBalance:0};DB.accounts.push(acc)}
     DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type:p.type,cat:p.cat,note:p.note,amt:p.amt,date:p.date,accountId:acc.id,accountName:acc.name});
     nlLast=p;save();render();toast(`已记：${p.type==='income'?'收入':'支出'} · ${p.cat} · ${money(p.amt)}`);
+  };
+  const ocrStatus=$('ocrStatus'),nlFile=$('nlFile');
+  $('nlCam').onclick=()=>nlFile.click();
+  nlFile.onchange=()=>{
+    const f=nlFile.files&&nlFile.files[0];
+    if(!f)return;
+    if(!/^image\//.test(f.type)){ocrStatus.className='ocr-status show err';ocrStatus.textContent='请选择图片文件';return}
+    ocrStatus.className='ocr-status show';
+    ocrStatus.textContent='🔍 正在识别支付截图…首次使用需下载识别引擎（约几 MB），请稍候';
+    $('nlCam').disabled=true;$('nlGo').disabled=true;
+    recognizeImage(f,(prog,status)=>{
+      const pct=Math.round((prog||0)*100);
+      ocrStatus.textContent=`🔍 识别中…${pct?pct+'% ':''}${status||''}`;
+    }).then(text=>{
+      $('nlCam').disabled=false;$('nlGo').disabled=false;nlFile.value='';
+      if(!text||!text.trim()){
+        ocrStatus.className='ocr-status show err';
+        ocrStatus.textContent='未能识别到文字，请换一张更清晰的截图或手动输入';
+        return;
+      }
+      const p=parseReceipt(text);
+      nlLast=p;
+      $('nlText').value=p.note;
+      ocrStatus.className='ocr-status show';
+      ocrStatus.textContent=p.amt>0
+        ?'✓ 识别完成，请核对下方结果后点「记入」'
+        :'✓ 已识别文字，但未找到明确金额，请确认下方结果后点「记入」';
+      // 刷新预览区（不覆盖输入框与状态）
+      const pv=$('content').querySelector('.card .nl-row').parentNode;
+      let old=pv.querySelector('[data-preview]');
+      if(old)old.remove();
+      const div=document.createElement('div');
+      div.setAttribute('data-preview','1');
+      div.style.marginTop='10px';
+      div.innerHTML=`<span class="nl-tag">${p.type==='income'?'收入':'支出'}</span><span class="nl-tag">${p.cat}</span><span class="nl-tag">${p.account||'默认账户'}</span><span class="nl-tag">${money(p.amt)}</span><span class="nl-tag">${p.date}</span>`;
+      pv.appendChild(div);
+      toast('识别完成，请核对后记入');
+    }).catch(err=>{
+      $('nlCam').disabled=false;$('nlGo').disabled=false;nlFile.value='';
+      ocrStatus.className='ocr-status show err';
+      ocrStatus.textContent='识别失败：'+(err.message||'未知错误');
+    });
   };
   $('content').querySelectorAll('[data-deltx]').forEach(el=>el.onclick=(e)=>{
     e.stopPropagation();
