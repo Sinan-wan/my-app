@@ -141,10 +141,12 @@ input,select,textarea{outline:none}
 .nl-tag{display:inline-block;padding:3px 8px;border-radius:8px;background:var(--pri3);color:var(--pri);font-size:10px;font-weight:700;margin:2px 4px 2px 0}
 
 /* 理财：上下排列 */
-.hold-row{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:rgba(255,255,255,.6);margin-bottom:9px}
-.hold-row .hn{font-size:13px;font-weight:800;width:78px;flex-shrink:0}
+.hold-row{display:flex;align-items:center;gap:8px;padding:11px 10px;border-radius:14px;background:rgba(255,255,255,.6);margin-bottom:9px}
+.hold-row .hn{font-size:13px;font-weight:800;flex:0 0 auto;min-width:50px;max-width:82px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hold-row .hv{flex:1;display:flex;flex-direction:column;gap:6px;align-items:flex-end;text-align:right}
-.hold-row .hv .l{font-size:10.5px;color:var(--muted)}
+.hold-row .hv .l{font-size:10px;color:var(--muted)}
+.hold-row .hv>div{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:2px}
+.hold-row .inline-num{font-size:13px;letter-spacing:0;white-space:nowrap}
 .inline-num{font-weight:800;cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;font-size:15px;color:var(--ink)}
 
 /* 日历 */
@@ -386,8 +388,21 @@ function moneyInBook(){const tx=inBook(DB.tx);let inc=0,exp=0;tx.forEach(t=>{if(
 function acctCurrent(a){let v=Number(a.initBalance||0);inBook(DB.tx).forEach(t=>{if(t.accountId===a.id)v+=(t.type==='income'?t.amt:-t.amt)});return +v.toFixed(2)}
 function netAsset(){return inBook(DB.accounts).reduce((s,a)=>s+acctCurrent(a),0)}
 function goalSaved(g){return (g.deposits||[]).reduce((s,x)=>s+Number(x||0),0)}
+function holdBag(){
+  let h=inBook(DB.holdings)[0];
+  if(!h){
+    h={bookId:bid(),goldQty:0,goldAmt:0,fundAmt:0,products:[],hidden:[]};
+    DB.holdings.push(h);save()
+  }
+  if(!Array.isArray(h.products))h.products=[];
+  if(!Array.isArray(h.hidden))h.hidden=[];
+  if(h.goldQty==null)h.goldQty=0;
+  if(h.goldAmt==null)h.goldAmt=0;
+  if(h.fundAmt==null)h.fundAmt=0;
+  return h;
+}
 function holdingVals(){
-  const h=inBook(DB.holdings)[0]||{goldQty:0,goldAmt:0,fundAmt:0,products:[]};
+  const h=holdBag();
   const add=c=>inBook(DB.tx).filter(t=>t.cat===c).reduce((s,t)=>s+(t.type==='expense'?t.amt:-t.amt),0);
   const products=h.products||[];
   return {qty:h.goldQty,gold:+((Number(h.goldAmt||0))+add('贵金属')).toFixed(2),fund:+((Number(h.fundAmt||0))+add('理财')).toFixed(2),base:h,products};
@@ -423,7 +438,8 @@ function bindRange(key){$(key+'Apply').onclick=()=>{RANGE[key].s=$(key+'S').valu
 /* ========== 模块 ========== */
 function rOverview(){
   const {inc,exp}=moneyInBook(),net=netAsset(),h=holdingVals();
-  page(MODULES[0],`<div class="grid2 gap-b">
+  page(MODULES[0],`<div class="card"><h3>当前账本</h3><div class="hint">${DB.books.find(b=>b.id===bid()).emoji} ${DB.books.find(b=>b.id===bid()).name}${DB.books.length>1?'，切换账本后数据完全不同。':'（可在「设置」中新建账本）'}</div></div>
+  <div class="grid2 gap-b">
     <div class="stat"><div class="k">总资产（净资产）</div><div class="v p">${money(net)}</div></div>
     <div class="stat"><div class="k">累计收入</div><div class="v g">${money(inc)}</div></div>
     <div class="stat"><div class="k">累计支出</div><div class="v r">${money(exp)}</div></div>
@@ -431,7 +447,7 @@ function rOverview(){
   </div><div class="card"><h3>持仓速览</h3><div class="grid2">
     <div class="stat"><div class="k">🥇 贵金属</div><div class="v" style="color:var(--gold)">${money(h.gold)}</div><div class="sub">${h.qty} 克</div></div>
     <div class="stat"><div class="k">💼 理财</div><div class="v p">${money(h.fund)}</div></div>
-  </div></div><div class="card"><h3>当前账本</h3><div class="hint">${DB.books.find(b=>b.id===bid()).emoji} ${DB.books.find(b=>b.id===bid()).name}${DB.books.length>1?'，切换账本后数据完全不同。':'（可在「设置」中新建账本）'}</div></div>`+aiSectionHTML());
+  </div></div>`+aiSectionHTML());
   bindAISection();
 }
 
