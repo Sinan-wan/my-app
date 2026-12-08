@@ -199,7 +199,7 @@ input,select,textarea{outline:none}
   .side-head .brand::before{content:"🌸";font-size:20px}
   .side-head .side-sub{display:none}
   .side-book{font-size:11px;padding:8px 2px}
-  .side-nav a{font-size:10.5px;padding:4px 2px;margin-bottom:1px;line-height:1.3}
+  .side-nav a{font-size:10.5px;padding:11px 2px;margin-bottom:6px;line-height:1.6}
   .side-account{font-size:9px;padding:8px 0 0}
   .content{margin-left:78px;padding:14px 10px 50px}
   .fab{right:14px;bottom:18px}
@@ -255,7 +255,7 @@ const CATS={
 /* ========== 数据 ========== */
 const KEY='lg_workbench_v5';
 function makeSeed(){
-  const books=[{id:'b1',name:'日常账本',emoji:'🌸'},{id:'b2',name:'旅行基金',emoji:'✈️'},{id:'b3',name:'家庭账本',emoji:'🏠'}];
+  const books=[{id:'b1',name:'日常账本',emoji:'🌸'}];
   const db={currentBookId:'b1',books};
   ['tx','accounts','goals','loans','budgets','holdings'].forEach(k=>db[k]=[]);
   return db;
@@ -266,6 +266,23 @@ try{
   if(s&&s.books&&s.tx){DB=s;(DB.holdings||[]).forEach(h=>{if(!h.products)h.products=[]})}
 }catch(e){}
 if(!DB){DB=makeSeed();localStorage.setItem(KEY,JSON.stringify(DB))}
+
+/* 一次性迁移：清理历史示例账本，只保留「日常账本」（执行一次，之后用户自建账本不受影响） */
+(function migrateSingleBook(){
+  const MIG_KEY='lg_single_book_v1';
+  if(localStorage.getItem(MIG_KEY))return;
+  try{
+    if(DB.books&&DB.books.length>1){
+      const keep=DB.books.find(b=>b.id==='b1')||DB.books[0];
+      const keepId=keep.id;
+      DB.books=DB.books.filter(b=>b.id===keepId);
+      ['tx','accounts','goals','loans','budgets','holdings'].forEach(k=>{if(Array.isArray(DB[k]))DB[k]=DB[k].filter(x=>x.bookId===keepId)});
+      DB.currentBookId=keepId;
+      localStorage.setItem(KEY,JSON.stringify(DB));
+    }
+  }catch(e){}
+  localStorage.setItem(MIG_KEY,'1');
+})();
 
 /* 云端 */
 const CFG_KEY='lg_cloud_cfg_v1';
@@ -342,7 +359,7 @@ async function cloudPull(){
 /* ========== 导航 ========== */
 let curModule='overview';
 function renderNav(){
-  $('sideNav').innerHTML=MODULES.map(m=>`<a class="${m.id===curModule?'active':''}" data-id="${m.id}" title="${m.name}">${m.name}</a>`).join('');
+  $('sideNav').innerHTML=MODULES.filter(m=>m.id!=='ai').map(m=>`<a class="${m.id===curModule?'active':''}" data-id="${m.id}" title="${m.name}">${m.name}</a>`).join('');
   $('sideNav').querySelectorAll('a').forEach(a=>a.onclick=()=>go(a.dataset.id));
   updateSideAccount();
   $('bg').style.backgroundImage=`url(${BGS[MODULES.findIndex(m=>m.id===curModule)%BGS.length]})`;
@@ -413,7 +430,8 @@ function rOverview(){
   </div><div class="card"><h3>持仓速览</h3><div class="grid2">
     <div class="stat"><div class="k">🥇 贵金属</div><div class="v" style="color:var(--gold)">${money(h.gold)}</div><div class="sub">${h.qty} 克</div></div>
     <div class="stat"><div class="k">💼 理财</div><div class="v p">${money(h.fund)}</div></div>
-  </div></div><div class="card"><h3>当前账本</h3><div class="hint">${DB.books.find(b=>b.id===bid()).emoji} ${DB.books.find(b=>b.id===bid()).name}，切换账本后数据完全不同。</div></div>`);
+  </div></div><div class="card"><h3>当前账本</h3><div class="hint">${DB.books.find(b=>b.id===bid()).emoji} ${DB.books.find(b=>b.id===bid()).name}${DB.books.length>1?'，切换账本后数据完全不同。':'（可在「设置」中新建账本）'}</div></div>`+aiSectionHTML());
+  bindAISection();
 }
 
 /* 一句话记账：自然语言解析 */
@@ -817,7 +835,7 @@ function rCalendar(){
     const sub=v?`<small class="${v.out?'ex':''}">${v.out?'−':'+'}${Math.round(v.out||v.in)}</small>`:'';
     cells+=`<div class="cal-d" data-d="${key}">${d}${sub}</div>`;
   }
-  page(MODULES[10],`<div class="card"><div class="cal-head"><button id="calPrev">‹</button><b style="font-size:14px">${y}年${m+1}月</b><button id="calNext">›</button></div><div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-w">${w}</div>`).join('')}${cells}</div></div><div class="card" id="dayDetail"><div class="hint">点击日期查看当天流水</div></div>`);
+  page(MODULES[9],`<div class="card"><div class="cal-head"><button id="calPrev">‹</button><b style="font-size:14px">${y}年${m+1}月</b><button id="calNext">›</button></div><div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-w">${w}</div>`).join('')}${cells}</div></div><div class="card" id="dayDetail"><div class="hint">点击日期查看当天流水</div></div>`);
   $('calPrev').onclick=()=>{calCur=new Date(y,m-1,1);rCalendar()};$('calNext').onclick=()=>{calCur=new Date(y,m+1,1);rCalendar()};
   $('content').querySelectorAll('.cal-d[data-d]').forEach(el=>el.onclick=()=>{
     $('content').querySelectorAll('.cal-d').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');
@@ -836,26 +854,30 @@ function aiAnswer(q){
   if(/资产|净资产|理财|持仓/.test(q)){const h=holdingVals();return `净资产 ${money(netAsset())}；贵金属持仓 ${money(h.gold)}（${h.qty} 克），理财持仓 ${money(h.fund)}。`}
   return '我可以帮你分析储蓄率、支出结构、预算超支、攒钱目标和资产持仓。试试点上面的快捷问题，或换一种说法～';
 }
-function rAI(){
+/* AI 财富顾问：抽成可复用片段，已合并进「概览」首页 */
+function aiSectionHTML(){
   const {inc,exp}=moneyInBook(),rate=inc>0?((inc-exp)/inc*100):0;
   const tx=inBook(DB.tx).filter(t=>t.type==='expense'),m={};tx.forEach(t=>m[t.cat]=(m[t.cat]||0)+t.amt);
   const top=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];
   const insights=[
     `📊 当前账本累计收入 ${money(inc)}，支出 ${money(exp)}，结余 ${money(inc-exp)}，储蓄率 ${rate.toFixed(1)}%。`,
-    top?`💸 最大支出分类是「${top[0]}」，共 ${money(top[1])}，占总支出 ${(top[1]/exp*100).toFixed(1)}%。`:'💸 暂无支出数据。',
+    top?`💸 最大支出分类是「${top[0]}」，共 ${money(top[1])}，占总支出 ${(top[1]/(exp||1)*100).toFixed(1)}%。`:'💸 暂无支出数据。',
     rate>=30?'👍 储蓄率良好，财富在稳步积累。':'⚠️ 储蓄率偏低，建议适当控制开支、提高结余。',
     (inBook(DB.goals)||[]).length?`🎯 你正在推进 ${inBook(DB.goals).length} 个攒钱目标，坚持下去！`:'🎯 还没有攒钱目标，去「目标」模块新建一个吧。'
   ];
   const qs=['我的储蓄率怎么样？','钱都花在哪了？','有超预算的吗？','攒钱目标进度？','资产和持仓情况？'];
-  const html=`<div class="card"><h3>智能洞察</h3>${insights.map(x=>`<div class="hint" style="margin-bottom:7px;font-size:12px">${x}</div>`).join('')}</div>
-    <div class="card"><h3>问问顾问</h3><div class="filters">${qs.map(x=>`<button data-q="${x}">${x}</button>`).join('')}</div>
+  return `<div class="card"><h3>AI 财富顾问 · 智能洞察</h3>${insights.map(x=>`<div class="hint" style="margin-bottom:7px;font-size:12px">${x}</div>`).join('')}</div>
+    <div class="card"><h3>AI 财富顾问 · 问问顾问</h3><div class="filters">${qs.map(x=>`<button data-q="${x}">${x}</button>`).join('')}</div>
     <div class="chat-box" id="chatBox">${chatLog.length?chatLog.map(c=>`<div class="chat-q">${c.q}</div><div class="chat-a">${c.a}</div>`).join(''):'<div class="hint">点上方快捷问题或直接输入，顾问会根据你的账本数据回答。</div>'}</div>
     <div class="nl-row"><input id="chatInput" placeholder="输入你的问题…"><button class="mini-btn add" id="chatSend">发送</button></div></div>`;
-  page(MODULES[10],html);
+}
+function bindAISection(){
   const ask=q=>{const a=aiAnswer(q);chatLog.push({q,a});render()};
   $('content').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>ask(b.dataset.q));
-  $('chatSend').onclick=()=>{const q=$('chatInput').value.trim();if(!q)return;ask(q)};
+  const send=$('chatSend');if(send)send.onclick=()=>{const q=$('chatInput').value.trim();if(!q)return;ask(q)};
 }
+/* 独立 AI 页保留（导航已隐藏），复用同一片段 */
+function rAI(){page(MODULES[10],aiSectionHTML());bindAISection();}
 
 /* ========== 设置（账本归入此处；两卡折叠） ========== */
 const SQL=`-- 1. 建表
