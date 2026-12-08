@@ -79,6 +79,8 @@ input,select,textarea{outline:none}
 /* 列表 */
 .row{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid rgba(255,214,231,.5)}
 .row:last-child{border-bottom:0}
+.edit-row{cursor:pointer;border-radius:10px;transition:background .15s}
+.edit-row:hover{background:rgba(255,214,231,.28)}
 .ico{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;background:rgba(255,255,255,.6)}
 .row .nm{flex:1;min-width:0}
 .row .nm b{font-size:13px;display:block}
@@ -238,51 +240,17 @@ const CATS={
 };
 
 /* ========== 数据 ========== */
-const KEY='lg_workbench_v4';
+const KEY='lg_workbench_v5';
 function makeSeed(){
   const books=[{id:'b1',name:'日常账本',emoji:'🌸'},{id:'b2',name:'旅行基金',emoji:'✈️'},{id:'b3',name:'家庭账本',emoji:'🏠'}];
-  const today=new Date();
-  const ds=n=>{const d=new Date(today);d.setDate(d.getDate()-n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-  const gen=i=>{
-    const b=books[i].id,mul=[1,1.6,1.3][i],tx=[];
-    const cats=['居住','购物','餐饮','学习','娱乐','交通','理财','存款','贵金属','其他支出'];
-    const notes=['房租','超市采购','网课','午餐','电影票','地铁充值','基金定投','定期存款','金条','杂项'];
-    for(let k=0;k<30;k++)tx.push({id:`${b}-t${k}`,bookId:b,type:'expense',cat:cats[k%10],note:notes[k%10],amt:+((18+(k*37%420)+i*9)*mul).toFixed(2),date:ds(k%20),accountId:`${b}-a1`});
-    tx.push({id:`${b}-ti1`,bookId:b,type:'income',cat:'工资',note:'本月工资',amt:+((7800+i*1500)*mul).toFixed(2),date:ds(i),accountId:`${b}-a1`});
-    tx.push({id:`${b}-ti2`,bookId:b,type:'income',cat:'一次性收入',note:'兼职收入',amt:+((1200+i*300)*mul).toFixed(2),date:ds(i+2),accountId:`${b}-a2`});
-    tx.push({id:`${b}-ti3`,bookId:b,type:'income',cat:'补贴',note:'交通补贴',amt:+((300+i*100)*mul).toFixed(2),date:ds(i+3),accountId:`${b}-a3`});
-    const accounts=[
-      {id:`${b}-a1`,bookId:b,name:'招商银行',type:'bank',initBalance:+((12800+i*3600)*mul).toFixed(2)},
-      {id:`${b}-a2`,bookId:b,name:'微信零钱',type:'wechat',initBalance:+((2600+i*400)*mul).toFixed(2)},
-      {id:`${b}-a3`,bookId:b,name:'支付宝',type:'alipay',initBalance:+((1800+i*700)*mul).toFixed(2)}
-    ];
-    const goals=[
-      {id:`${b}-g1`,bookId:b,name:['应急基金','环球旅行','换房基金'][i],target:+((50000+i*20000)*mul).toFixed(2),deposits:[+((12000+i*5000)*mul).toFixed(2)],e:'🎯'},
-      {id:`${b}-g2`,bookId:b,name:['新电脑','相机镜头','教育金'][i],target:+((12000+i*3000)*mul).toFixed(2),deposits:[+((3000+i*1200)*mul).toFixed(2)],e:'💻'}
-    ];
-    const loans=[
-      {id:`${b}-l1`,bookId:b,type:'lend',person:['小明','阿杰','亲戚'][i],amt:+((500+i*200)*mul).toFixed(2),note:'借出周转',date:ds(3),settled:false},
-      {id:`${b}-l2`,bookId:b,type:'owe',person:['房东','旅行社','装修师傅'][i],amt:+((300+i*400)*mul).toFixed(2),note:'待付款',date:ds(5),settled:false}
-    ];
-    const budgets={'居住':+((2000+i*300)*mul).toFixed(2),'购物':+((1000+i*200)*mul).toFixed(2),'学习':+((600+i*100)*mul).toFixed(2),'餐饮':+((1200+i*200)*mul).toFixed(2),'娱乐':+((500+i*100)*mul).toFixed(2),'交通':+((400+i*100)*mul).toFixed(2)};
-    const holdings={bookId:b,goldQty:+(35.6+i*12.4).toFixed(2),goldAmt:+((12000+i*3000)*mul).toFixed(2),fundAmt:+((30000+i*8000)*mul).toFixed(2),products:[]};
-    return {tx,accounts,goals,loans,budgets,holdings};
-  };
   const db={currentBookId:'b1',books};
   ['tx','accounts','goals','loans','budgets','holdings'].forEach(k=>db[k]=[]);
-  books.forEach((_,i)=>{const d=gen(i);Object.keys(d).forEach(k=>{
-    if(k==='budgets')db.budgets.push({bookId:books[i].id,values:d.budgets});
-    else if(k==='holdings')db.holdings.push(d.holdings);
-    else db[k].push(...d[k]);
-  })});
   return db;
 }
 let DB;
 try{
-  const old=JSON.parse(localStorage.getItem('lg_workbench_v3'));
   const s=JSON.parse(localStorage.getItem(KEY));
-  if(s&&s.books&&s.tx)DB=s;
-  else if(old&&old.books&&old.tx){DB=old;(DB.holdings||[]).forEach(h=>{if(!h.products)h.products=[]});localStorage.setItem(KEY,JSON.stringify(DB))}
+  if(s&&s.books&&s.tx){DB=s;(DB.holdings||[]).forEach(h=>{if(!h.products)h.products=[]})}
 }catch(e){}
 if(!DB){DB=makeSeed();localStorage.setItem(KEY,JSON.stringify(DB))}
 
@@ -474,7 +442,7 @@ let nlLast=null;
 function rDetail(){
   let tx=inBook(DB.tx).slice().sort((a,b)=>b.date.localeCompare(a.date));
   if(fltType!=='all')tx=tx.filter(t=>t.type===fltType);
-  const list=tx.map(t=>`<div class="row"><div class="ico">${(CATS[t.cat]||CATS['其他支出']).e}</div><div class="nm"><b>${t.note}</b><small>${t.cat} · ${t.date}${t.accountName?' · '+t.accountName:''}</small></div><div class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'−'}${money(t.amt)}</div><button class="mini-btn danger" data-deltx="${t.id}">删除</button></div>`).join('')||'<div class="empty">暂无账目</div>';
+  const list=tx.map(t=>`<div class="row edit-row" data-edit="${t.id}" title="点击修改"><div class="ico">${(CATS[t.cat]||CATS['其他支出']).e}</div><div class="nm"><b>${t.note}</b><small>${t.cat} · ${t.date}${t.accountName?' · '+t.accountName:''}</small></div><div class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'−'}${money(t.amt)}</div><button class="mini-btn danger" data-deltx="${t.id}">删除</button></div>`).join('')||'<div class="empty">暂无账目</div>';
   const preview=nlLast?`<div style="margin-top:10px"><span class="nl-tag">${nlLast.type==='income'?'收入':'支出'}</span><span class="nl-tag">${nlLast.cat}</span><span class="nl-tag">${nlLast.account||'默认账户'}</span><span class="nl-tag">${money(nlLast.amt)}</span><span class="nl-tag">${nlLast.date}</span></div>`:'';
   page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" placeholder="例如：微信买东西10元"><button class="mini-btn add" id="nlGo">记入</button></div><div class="hint" style="margin-top:6px">试试「昨天打车35块」「支付宝吃饭28元」「工资到账8000」，AI 自动识别类型 / 分类 / 账户 / 金额。</div>${preview}</div>
   <div class="card"><div class="filters"><button class="${fltType==='all'?'on':''}" data-f="all">全部</button><button class="${fltType==='expense'?'on':''}" data-f="expense">支出</button><button class="${fltType==='income'?'on':''}" data-f="income">收入</button></div>${list}</div>`);
@@ -487,12 +455,48 @@ function rDetail(){
     DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type:p.type,cat:p.cat,note:p.note,amt:p.amt,date:p.date,accountId:acc.id,accountName:acc.name});
     nlLast=p;save();render();toast(`已记：${p.type==='income'?'收入':'支出'} · ${p.cat} · ${money(p.amt)}`);
   };
-  $('content').querySelectorAll('[data-deltx]').forEach(el=>el.onclick=()=>{
+  $('content').querySelectorAll('[data-deltx]').forEach(el=>el.onclick=(e)=>{
+    e.stopPropagation();
     const tx0=inBook(DB.tx).find(t=>t.id===el.dataset.deltx);
     if(confirm('确定删除这条明细？'+(tx0?'「'+tx0.note+'」':''))){DB.tx=DB.tx.filter(t=>t.id!==el.dataset.deltx);save();render();toast('明细已删除')}
   });
+  $('content').querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>editTxDialog(el.dataset.edit));
 }
 let fltType='all';
+function editTxDialog(id){
+  const t=inBook(DB.tx).find(x=>x.id===id);
+  if(!t){toast('记录不存在');return}
+  const accs=inBook(DB.accounts);
+  openSheet(`<h3>修改明细</h3>
+    <div class="field"><label>类型</label><select id="edType"><option value="expense" ${t.type==='expense'?'selected':''}>支出</option><option value="income" ${t.type==='income'?'selected':''}>收入</option></select></div>
+    <div class="field"><label>金额</label><input id="edAmt" type="number" step="0.01" value="${t.amt}"></div>
+    <div class="field"><label>分类</label><select id="edCat">${(t.type==='expense'?EXP_CATS:INC_CATS).map(c=>`<option ${c===t.cat?'selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="field"><label>备注</label><input id="edNote" value="${(t.note||'').replace(/"/g,'&quot;')}"></div>
+    <div class="field"><label>账户</label><select id="edAcc">${accs.map(a=>`<option value="${a.id}" ${a.id===t.accountId?'selected':''}>${a.name}</option>`).join('')}${!accs.find(a=>a.id===t.accountId)&&t.accountName?`<option value="__keep" selected>${t.accountName}</option>`:''}${!accs.length?'<option value="__none">未设置账户</option>':''}<option value="__new">＋ 新增账户</option></select></div>
+    <div class="field" id="edNewAccWrap" style="display:none"><label>新账户名称</label><input id="edNewAcc" placeholder="输入账户名称"></div>
+    <div class="btn-row"><button class="btn add" id="edOk">保存修改</button><button class="btn" onclick="closeSheet()">取消</button></div>
+    <button class="close" onclick="closeSheet()">✕</button>`);
+  $('edType').onchange=()=>{$('edCat').innerHTML=($('edType').value==='expense'?EXP_CATS:INC_CATS).map(c=>`<option>${c}</option>`).join('')};
+  $('edAcc').onchange=()=>{$('edNewAccWrap').style.display=$('edAcc').value==='__new'?'block':'none'};
+  $('edOk').onclick=()=>{
+    const amt=parseFloat($('edAmt').value);
+    if(!amt||amt<=0){toast('请输入有效金额');return}
+    let accId=$('edAcc').value,accName=t.accountName||'';
+    if(accId==='__new'){
+      const nm=$('edNewAcc').value.trim();
+      if(!nm){toast('请输入新账户名称');return}
+      const na={id:bid()+'-a'+Date.now(),bookId:bid(),name:nm,type:'bank',initBalance:0};
+      DB.accounts.push(na);accId=na.id;accName=nm;
+    }else if(accId==='__none'){accId='';accName='';}
+    else{const acc=accs.find(a=>a.id===accId);if(acc)accName=acc.name}
+    t.type=$('edType').value;
+    t.amt=+amt.toFixed(2);
+    t.cat=$('edCat').value;
+    t.note=$('edNote').value.trim()||t.cat;
+    if(accId!=='__keep'){t.accountId=accId;t.accountName=accName}
+    save();closeSheet();render();toast('明细已修改');
+  };
+}
 function rStats(){
   const tx=rangeTx('stats');
   const mk=(cats,type)=>cats.map(c=>({n:c,v:tx.filter(t=>t.type===type&&t.cat===c).reduce((s,t)=>s+t.amt,0),c:CATS[c].c,e:CATS[c].e}));
@@ -624,7 +628,7 @@ function rFinance(){
 }
 function rLoan(){
   const ls=inBook(DB.loans),active=ls.filter(l=>!l.settled);
-  const rows=ls.map(l=>`<div class="row"><div class="ico">${l.type==='lend'?'🤝':'📌'}</div><div class="nm"><b style="${l.settled?'text-decoration:line-through;color:var(--muted)':''}">${l.person} · ${l.type==='lend'?'借出':'欠人'}</b><small>${l.note} · ${l.date}${l.settled?' · 已结清':''}</small></div><div class="amt ${l.type==='lend'?'in':'out'}" style="${l.settled?'color:var(--muted)':''}">${money(l.settled?0:l.amt)}</div>${l.settled?'':`<button class="mini-btn sec" data-settle="${l.id}">结清</button>`}</div>`).join('')||'<div class="empty">暂无借贷记录</div>';
+  const rows=ls.map(l=>`<div class="row"><div class="ico">${l.type==='lend'?'🤝':'📌'}</div><div class="nm"><b style="${l.settled?'text-decoration:line-through;color:var(--muted)':''}">${l.person} · ${l.type==='lend'?'借出':'欠人'}</b><small>${l.note} · ${l.date}${l.settled?' · 已结清':''}</small></div><div class="amt ${l.type==='lend'?'in':'out'}" style="${l.settled?'color:var(--muted)':''}">${money(l.settled?0:l.amt)}</div><div style="display:flex;flex-direction:column;gap:5px;flex:none">${l.settled?'':`<button class="mini-btn sec" data-settle="${l.id}">结清</button>`}<button class="mini-btn danger" data-delloan="${l.id}">删除</button></div></div>`).join('')||'<div class="empty">暂无借贷记录</div>';
   const lend=active.filter(l=>l.type==='lend').reduce((s,l)=>s+l.amt,0),owe=active.filter(l=>l.type==='owe').reduce((s,l)=>s+l.amt,0);
   page(MODULES[7],`<div class="grid2"><div class="stat"><div class="k">借出合计</div><div class="v g">${money(lend)}</div></div><div class="stat"><div class="k">欠人合计</div><div class="v r">${money(owe)}</div></div></div>
     <div class="card" style="margin-top:12px"><h3>人情往来</h3>${rows}<button class="btn add" id="addLoan">＋ 记一笔</button></div>`);
@@ -632,6 +636,10 @@ function rLoan(){
   $('content').querySelectorAll('[data-settle]').forEach(el=>el.onclick=()=>{
     const l=inBook(DB.loans).find(x=>x.id===el.dataset.settle);
     if(confirm('确定将「'+l.person+'」这笔借贷结清（金额清零）？')){l.settled=true;l.amt=0;save();render();toast('已结清')}
+  });
+  $('content').querySelectorAll('[data-delloan]').forEach(el=>el.onclick=()=>{
+    const l=inBook(DB.loans).find(x=>x.id===el.dataset.delloan);
+    if(confirm('确定删除「'+(l?l.person:'')+'」这笔借贷记录？')){DB.loans=DB.loans.filter(x=>x.id!==el.dataset.delloan);save();render();toast('借贷已删除')}
   });
 }
 function addLoanDialog(){
