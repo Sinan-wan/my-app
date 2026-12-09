@@ -168,6 +168,7 @@ input,select,textarea{outline:none}
 /* 折叠面板标题 */
 .fold-title{cursor:pointer;justify-content:flex-start}
 .fold-title .arrow{font-size:12px;color:var(--pri);margin-left:auto}
+.warn-hint{margin-top:6px;font-size:10.5px;line-height:1.5;color:#c0392b;font-weight:700;background:rgba(255,214,220,.55);border:1px solid #ffb3bd;border-radius:10px;padding:8px 10px}
 .book-del{font-size:10px;padding:3px 8px;border-radius:8px;background:linear-gradient(135deg,#ffc0c8,#ff9aa8);color:#a83a4a;font-weight:700}
 
 /* 表单 */
@@ -175,6 +176,10 @@ input,select,textarea{outline:none}
 .field label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}
 .field input,.field select,.field textarea{width:100%;border:1px solid var(--pri3);border-radius:11px;padding:10px 12px;font-size:13px;background:rgba(255,255,255,.85)}
 .field input.emoji-in{font-size:19px;line-height:1.35;text-align:center;letter-spacing:2px}
+.field input.big-num{font-size:20px;font-weight:700;letter-spacing:.5px;-moz-appearance:textfield}
+.field input.big-num::-webkit-outer-spin-button,.field input.big-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.inline-edit{font-size:inherit;font-weight:800;color:var(--ink);border:1px solid var(--pri3);border-radius:8px;padding:3px 8px;background:#fff;width:100%;max-width:180px}
+.inline-name{cursor:pointer;border-bottom:1px dashed var(--pri3)}
 
 /* 弹窗 */
 .mask{position:fixed;inset:0;background:rgba(106,74,92,.35);backdrop-filter:blur(3px);z-index:200;display:none;align-items:flex-end;justify-content:center}
@@ -308,6 +313,20 @@ const bid=()=>DB.currentBookId;
 const inBook=arr=>arr.filter(x=>x.bookId===bid());
 const money=n=>'¥'+Number(n||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200)}
+/* 点击名称就地修改：回车/失焦保存，Esc 取消 */
+function inlineRename(el,oldName,onSave){
+  const input=document.createElement('input');
+  input.className='inline-edit';input.value=oldName;
+  el.replaceWith(input);input.focus();input.select();
+  let done=false;
+  const finish=save=>{
+    if(done)return;done=true;
+    const v=input.value.trim();
+    if(save&&v&&v!==oldName)onSave(v);else render();
+  };
+  input.onblur=()=>finish(true);
+  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();finish(true)}else if(e.key==='Escape'){e.preventDefault();finish(false)}};
+}
 const EMOJI=['💗','🌷','✨','💕','🌸','💖','🎀','🧸','⭐','🦋','🌈','🍓','💐','☁️','🍬','🌺','💫','🐰','🫧','🌼'];
 function emojiLayer(){let h='';for(let r=0;r<2;r++)for(let c=0;c<4;c++){
   const e=EMOJI[Math.floor(Math.random()*EMOJI.length)];
@@ -908,11 +927,19 @@ function rBudget(){
 function rAccount(){
   const accs=inBook(DB.accounts),net=accs.reduce((s,a)=>s+acctCurrent(a),0);
   const icons={bank:'🏦',wechat:'💬',alipay:'🅰️',cash:'💵',other:'💳'};
-  const rows=accs.map(a=>`<div class="card" style="margin-bottom:8px"><div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;margin-bottom:8px"><span>${icons[a.type]||'💳'} ${a.name}</span><button class="book-del" data-delacc="${a.id}">删除</button></div>
+  const rows=accs.map(a=>`<div class="card" style="margin-bottom:8px"><div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;margin-bottom:8px"><span class="inline-name" data-renacc="${a.id}" title="点击修改名称">${icons[a.type]||'💳'} <span class="rn">${a.name}</span></span><button class="book-del" data-delacc="${a.id}">删除</button></div>
     <div style="display:flex;justify-content:space-between;gap:8px"><div style="flex:1"><div class="muted">初始金额（可修改）</div><div class="inline-num" data-init="${a.id}" title="点击修改">${money(a.initBalance)}</div></div>
     <div style="flex:1;text-align:right"><div class="muted">当前金额（明细统计）</div><div style="font-weight:800;font-size:16px;color:var(--pri)">${money(acctCurrent(a))}</div></div></div></div>`).join('');
   page(MODULES[5],`<div class="card"><h3>净资产（账户维度）</h3><div class="stat" style="background:rgba(255,255,255,.6)"><div class="k">净资产合计</div><div class="v p">${money(net)}</div></div><div class="hint" style="margin-top:8px">当前金额 = 初始金额 + 明细中该账户的收入 − 支出；「不计收支」的互转则转出账户减少、转入账户增加。</div></div>
     <div class="card"><h3>账户列表</h3>${rows}<button class="btn add" id="addAcc">＋ 添加账户</button></div>`);
+  $('content').querySelectorAll('[data-renacc]').forEach(el=>el.onclick=()=>{
+    const a=inBook(DB.accounts).find(x=>x.id===el.dataset.renacc);if(!a)return;
+    inlineRename(el.querySelector('.rn'),a.name,v=>{
+      a.name=v;
+      inBook(DB.tx).forEach(t=>{if(t.accountId===a.id)t.accountName=v;if(t.fromId===a.id)t.fromName=v;if(t.toId===a.id)t.toName=v});
+      save();render();toast('账户名已修改');
+    });
+  });
   $('content').querySelectorAll('[data-init]').forEach(el=>el.onclick=()=>{
     const a=inBook(DB.accounts).find(x=>x.id===el.dataset.init);
     const v=prompt('修改「'+a.name+'」初始金额',a.initBalance);
@@ -937,7 +964,7 @@ function rAccount(){
 function addAccountDialog(){
   openSheet(`<h3>添加账户</h3><div class="field"><label>账户名称</label><input id="naName" placeholder="例如：建设银行"></div>
     <div class="field"><label>账户类型</label><select id="naType"><option value="bank">银行卡</option><option value="wechat">微信</option><option value="alipay">支付宝</option><option value="cash">现金</option><option value="other">其他账户</option></select></div>
-    <div class="field"><label>初始金额</label><input id="naBal" type="number" step="0.01" value="0"></div>
+    <div class="field"><label>初始金额</label><input id="naBal" class="big-num" type="number" step="0.01" value="0"></div>
     <button class="btn add" id="naOk">保存</button><button class="close" onclick="closeSheet()">✕</button>`);
   $('naOk').onclick=()=>{
     const name=$('naName').value.trim(),bal=parseFloat($('naBal').value);
@@ -953,24 +980,33 @@ function rFinance(){
     const v=prompt('修改'+label,h.base[key]);
     if(v!==null&&!isNaN(parseFloat(v))){h.base[key]=+parseFloat(v).toFixed(2);save();render();toast(label+'已更新')}
   };
-  const row=(name,qty,amt,qtyKey,amtKey,delKey,src)=>`<div class="hold-row"><div class="hn">${name}</div><div class="hv">
+  const mainName=(key,def)=>(h.base.names&&h.base.names[key])||def;
+  const row=(name,qty,amt,qtyKey,amtKey,delKey,src,renameKey)=>`<div class="hold-row"><div class="hn">${renameKey?`<span class="inline-name" data-renmain="${renameKey}" title="点击修改名称">${name}</span>`:name}</div><div class="hv">
     <div><span class="l">持仓数量：</span>${qtyKey?`<span class="inline-num" data-ek="${qtyKey}" title="点击修改">${qty}</span>`:`<span>${qty}</span>`}</div>
     <div><span class="l">持仓金额：</span><span class="inline-num" data-ek="${amtKey}" title="点击修改">${money(amt)}</span></div>
   </div><button class="mini-btn danger" data-delhold="${delKey}">删除</button>${src?`<div class="src">${src}</div>`:''}</div>`;
   let rows='';
-  if(!hidden.includes('gold'))rows+=row('🥇 贵金属',h.qty,h.gold,'goldQty','goldAmt','gold',`手动数量 ${h.base.goldQty} / 金额 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowGold))}`);
-  if(!hidden.includes('fund'))rows+=row('💼 理财','—',h.fund,'','fundAmt','fund',`手动 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowFund))}`);
+  if(!hidden.includes('gold'))rows+=row(mainName('gold','🥇 贵金属'),h.qty,h.gold,'goldQty','goldAmt','gold',`手动数量 ${h.base.goldQty} / 金额 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowGold))}`,'gold');
+  if(!hidden.includes('fund'))rows+=row(mainName('fund','💼 理财'),'—',h.fund,'','fundAmt','fund',`手动 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowFund))}`,'fund');
   const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS];
   (h.products||[]).forEach((p,i)=>{
     const f=h.productFlows[i]||{amt:0,qty:0};
     const qty=+(Number(p.baseQty||0)+f.qty).toFixed(2),amt=+(Number(p.baseAmt||0)+f.amt).toFixed(2);
-    rows+=`<div class="hold-row"><div class="hn">${p.name}${p.auto?'<span class="auto-tag">自动</span>':''}</div><div class="hv">
+    rows+=`<div class="hold-row"><div class="hn"><span class="inline-name" data-renprod="${i}" title="点击修改名称">${p.name}</span>${p.auto?'<span class="auto-tag">自动</span>':''}</div><div class="hv">
       <div><span class="l">持仓数量：</span><span class="inline-num" data-pq="${i}" title="点击修改">${qty}</span></div>
       <div><span class="l">持仓金额：</span><span class="inline-num" data-pa="${i}" title="点击修改">${money(amt)}</span></div>
     </div><button class="mini-btn danger" data-delprod="${i}">删除</button><div class="src">手动 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细 ${money(Math.abs(f.amt))}${p.matchNote?'（备注「'+p.matchNote+'」）':(p.matchCat?'（分类「'+p.matchCat+'」）':'（未绑定明细）')}</div></div>`;
   });
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
     <div class="card"><h3>持仓怎么算</h3><div class="hint">每一项持仓 = 手动填写的基数 + 明细自动统计。记一笔支出视为买入（数量、金额增加），收入视为卖出（减少）；可按备注关键词或分类绑定明细。明细中出现尚未建立持仓的名称时，会自动新增一项；能匹配到持仓的明细优先归集到该项，未匹配的分类金额归入「贵金属 / 理财」主项。点数量或金额可手动修改、调整绑定。</div></div>`);
+  $('content').querySelectorAll('[data-renmain]').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.renmain,def=k==='gold'?'🥇 贵金属':'💼 理财';
+    inlineRename(el,mainName(k,def),v=>{h.base.names=h.base.names||{};h.base.names[k]=v;save();render();toast('名称已修改')});
+  });
+  $('content').querySelectorAll('[data-renprod]').forEach(el=>el.onclick=()=>{
+    const i=+el.dataset.renprod,p=h.products[i];if(!p)return;
+    inlineRename(el,p.name,v=>{p.name=v;if(p.matchNote)p.matchNote=v;save();render();toast('名称已修改')});
+  });
   const labels={goldQty:'贵金属持仓数量（克）',goldAmt:'贵金属持仓金额',fundAmt:'理财持仓金额'};
   $('content').querySelectorAll('[data-ek]').forEach(el=>el.onclick=()=>editMain(el.dataset.ek,labels[el.dataset.ek]));
   $('content').querySelectorAll('[data-pq],[data-pa]').forEach(el=>el.onclick=()=>productDialog(el.dataset.pq!==undefined?+el.dataset.pq:+el.dataset.pa,allCats));
@@ -994,8 +1030,8 @@ function productDialog(i,allCats){
   const f=p?(holdingVals().productFlows[i]||{amt:0,qty:0}):{amt:0,qty:0};
   openSheet(`<h3>${p?'修改持仓':'新增持仓'}</h3>
     <div class="field"><label>名称</label><input id="pdName" value="${p?escHtml(p.name):''}" placeholder="例如：基金定投"></div>
-    <div class="field"><label>手动持仓数量</label><input id="pdQty" type="number" step="0.01" value="${p?(p.baseQty||0):0}"></div>
-    <div class="field"><label>手动持仓金额</label><input id="pdAmt" type="number" step="0.01" value="${p?(p.baseAmt||0):0}"></div>
+    <div class="field"><label>手动持仓数量</label><input id="pdQty" class="big-num" type="number" step="0.01" value="${p?(p.baseQty||0):0}"></div>
+    <div class="field"><label>手动持仓金额</label><input id="pdAmt" class="big-num" type="number" step="0.01" value="${p?(p.baseAmt||0):0}"></div>
     <div class="field"><label>自动匹配 · 明细备注关键词</label><input id="pdNote" value="${p?escHtml(p.matchNote||''):''}" placeholder="留空则按分类匹配；例如：基金定投"></div>
     <div class="field"><label>自动匹配 · 明细分类</label><select id="pdCat"><option value="">不按分类匹配</option>${allCats.map(c=>`<option ${p&&p.matchCat===c?'selected':''}>${c}</option>`).join('')}</select></div>
     <div class="hint" style="margin-bottom:10px">当前自动统计：数量 ${f.qty>=0?'+':''}${f.qty}，金额 ${f.amt>=0?'+':''}${money(f.amt)}（支出为买入，收入为卖出）。${p?'':'填写名称并保存后即可手动修改；若留空关键词，会按选择的分类自动统计。'}</div>
@@ -1018,11 +1054,15 @@ function productDialog(i,allCats){
 
 function rLoan(){
   const ls=inBook(DB.loans),active=ls.filter(l=>!l.settled);
-  const rows=ls.map(l=>`<div class="row"><div class="ico">${l.type==='lend'?'🤝':'📌'}</div><div class="nm"><b style="${l.settled?'text-decoration:line-through;color:var(--muted)':''}">${l.person} · ${l.type==='lend'?'借出':'欠人'}</b><small>${l.note} · ${l.date}${l.settled?' · 已结清':''}</small></div><div class="amt ${l.type==='lend'?'in':'out'}" style="${l.settled?'color:var(--muted)':''}">${money(l.settled?0:l.amt)}</div><div style="display:flex;flex-direction:column;gap:5px;flex:none">${l.settled?'':`<button class="mini-btn sec" data-settle="${l.id}">结清</button>`}<button class="mini-btn danger" data-delloan="${l.id}">删除</button></div></div>`).join('')||'<div class="empty">暂无借贷记录</div>';
+  const rows=ls.map(l=>`<div class="row"><div class="ico">${l.type==='lend'?'🤝':'📌'}</div><div class="nm"><b class="inline-name" data-renloan="${l.id}" style="${l.settled?'text-decoration:line-through;color:var(--muted)':''}" title="点击修改名称">${l.person} · ${l.type==='lend'?'借出':'欠人'}</b><small>${l.note} · ${l.date}${l.settled?' · 已结清':''}</small></div><div class="amt ${l.type==='lend'?'in':'out'}" style="${l.settled?'color:var(--muted)':''}">${money(l.settled?0:l.amt)}</div><div style="display:flex;flex-direction:column;gap:5px;flex:none">${l.settled?'':`<button class="mini-btn sec" data-settle="${l.id}">结清</button>`}<button class="mini-btn danger" data-delloan="${l.id}">删除</button></div></div>`).join('')||'<div class="empty">暂无借贷记录</div>';
   const lend=active.filter(l=>l.type==='lend').reduce((s,l)=>s+l.amt,0),owe=active.filter(l=>l.type==='owe').reduce((s,l)=>s+l.amt,0);
   page(MODULES[7],`<div class="grid2"><div class="stat"><div class="k">借出合计</div><div class="v g">${money(lend)}</div></div><div class="stat"><div class="k">欠人合计</div><div class="v r">${money(owe)}</div></div></div>
     <div class="card" style="margin-top:12px"><h3>人情往来</h3>${rows}<button class="btn add" id="addLoan">＋ 记一笔</button></div>`);
   $('addLoan').onclick=addLoanDialog;
+  $('content').querySelectorAll('[data-renloan]').forEach(el=>el.onclick=()=>{
+    const l=inBook(DB.loans).find(x=>x.id===el.dataset.renloan);if(!l)return;
+    inlineRename(el,l.person,v=>{l.person=v;save();render();toast('名称已修改')});
+  });
   $('content').querySelectorAll('[data-settle]').forEach(el=>el.onclick=()=>{
     const l=inBook(DB.loans).find(x=>x.id===el.dataset.settle);
     if(confirm('确定将「'+l.person+'」这笔借贷结清（金额清零）？')){l.settled=true;l.amt=0;save();render();toast('已结清')}
@@ -1046,11 +1086,15 @@ function addLoanDialog(){
 function rGoal(){
   const gs=inBook(DB.goals);
   const rows=gs.map(g=>{const saved=goalSaved(g),pct=Math.min(100,saved/g.target*100);
-    return `<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><div class="ico">${g.e||'🎯'}</div><b style="flex:1;font-size:13px">${g.name}</b><span class="muted">${pct.toFixed(0)}%</span></div>
+    return `<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><div class="ico">${g.e||'🎯'}</div><b class="inline-name" data-rengoal="${g.id}" style="flex:1;font-size:13px" title="点击修改名称">${g.name}</b><span class="muted">${pct.toFixed(0)}%</span></div>
     <div class="prog"><i style="width:${pct}%"></i></div><div class="hint" style="margin:6px 0 10px">已存 ${money(saved)} / 目标 ${money(g.target)}，还差 ${money(Math.max(0,g.target-saved))}</div>
     <div class="btn-row"><button class="mini-btn add" data-dep="${g.id}">＋ 存入</button><button class="mini-btn danger" data-delg="${g.id}">删除</button></div></div>`}).join('')||'<div class="card empty">暂无攒钱目标</div>';
   page(MODULES[8],rows+`<button class="btn add" id="newGoal" style="margin-top:6px">＋ 新建攒钱目标</button>`);
   $('newGoal').onclick=addGoalDialog;
+  $('content').querySelectorAll('[data-rengoal]').forEach(el=>el.onclick=()=>{
+    const g=inBook(DB.goals).find(x=>x.id===el.dataset.rengoal);if(!g)return;
+    inlineRename(el,g.name,v=>{g.name=v;save();render();toast('名称已修改')});
+  });
   $('content').querySelectorAll('[data-dep]').forEach(el=>el.onclick=()=>{
     const g=inBook(DB.goals).find(x=>x.id===el.dataset.dep);const v=prompt('向「'+g.name+'」存入金额','');
     if(v!==null&&!isNaN(parseFloat(v))&&parseFloat(v)>0){g.deposits.push(+parseFloat(v).toFixed(2));save();render();toast('已存入 '+money(parseFloat(v)))}
@@ -1147,7 +1191,7 @@ function rSettings(){
   const books=DB.books.map(b=>`<div class="book-item ${b.id===bid()?'cur':''}" data-b="${b.id}"><div class="be">${b.emoji}</div><div class="bn">${b.name}</div><div class="tick">${b.id===bid()?'✓ 当前':''}</div><button class="book-del" data-delbook="${b.id}">删除</button></div>`).join('');
   page(MODULES[11],`
   <div class="card"><h3>我的账本</h3>${books}<button class="btn add" id="newBook">＋ 新建账本</button></div>
-  <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div></div>
+  <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div><div class="warn-hint">⚠ 登录令牌无法永久保存，有效期过后需重新登录；应用会尽力自动续期，若提示过期请点此重新登录。</div></div>
   <div class="card"><h3 class="fold-title" id="foldSql">首次使用 · 建表 SQL <span class="arrow">▸ 点击展开</span></h3><div class="hint">在 Supabase 执行建表语句后即可启用云端同步</div></div>
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn sec" id="billImpBtn" style="width:100%">导入账单并识别</button>
@@ -1164,7 +1208,8 @@ function rSettings(){
   $('impData').onclick=importData;
 }
 function cloudSheet(){
-  openSheet(`<h3>账号与云端</h3><div class="hint" style="margin-bottom:10px">当前账号：<b>${loggedIn()?CLOUD.user.email:'未登录'}</b>　点击首页头像也可登录/注册</div>
+  openSheet(`<h3>账号与云端</h3><div class="hint" style="margin-bottom:6px">当前账号：<b>${loggedIn()?CLOUD.user.email:'未登录'}</b>　点击首页头像也可登录/注册</div>
+    <div class="warn-hint" style="margin-bottom:10px">⚠ 登录令牌无法永久保存，到期后需重新登录；应用会自动续期，若提示「登录已过期」请重新登录后再同步。</div>
     <div class="field"><label>Supabase 项目 URL</label><input id="cfgUrl" placeholder="https://xxxx.supabase.co" value="${CLOUD.url}"></div>
     <div class="field"><label>anon public key</label><input id="cfgKey" placeholder="eyJhbGciOi..." value="${CLOUD.key}"></div>
     <div class="btn-row"><button class="btn add" id="btnLogin">登录</button><button class="btn sec" id="btnSignup">注册</button></div>
