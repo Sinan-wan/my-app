@@ -150,6 +150,7 @@ input,select,textarea{outline:none}
 .hold-row .hv>div{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:2px}
 .hold-row{flex-wrap:wrap}
 .hold-row .src{flex:0 0 100%;font-size:9.5px;color:var(--muted);text-align:right;margin-top:-2px}
+.auto-tag{display:inline-block;margin-left:5px;font-size:9px;padding:1px 5px;border-radius:6px;background:rgba(184,180,232,.25);color:#847ec2;font-weight:700;vertical-align:middle}
 .hold-row .inline-num{font-size:13px;letter-spacing:0;white-space:nowrap}
 .inline-num{font-weight:800;cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;font-size:15px;color:var(--ink)}
 
@@ -414,22 +415,97 @@ function holdBag(){
   }
   if(!Array.isArray(h.products))h.products=[];
   if(!Array.isArray(h.hidden))h.hidden=[];
+  if(!Array.isArray(h.ignoreAuto))h.ignoreAuto=[];
   if(h.goldQty==null)h.goldQty=0;
   if(h.goldAmt==null)h.goldAmt=0;
   if(h.fundAmt==null)h.fundAmt=0;
   return h;
 }
+/* 明细 → 持仓的自动识别 */
+const HOLD_CATS=['理财','贵金属','存款'];
+function holdNameFromNote(note,cat){
+  let v=String(note||'').trim();
+  if(!v||v===cat)return '';
+  v=v.replace(/^(?:买入|买|购入|申购|卖出|卖|赎回|转入|转出|定投|加仓|减仓|存入|取出|支付|消费)\s*/,'');
+  v=v.replace(/[¥￥]?\d+(?:\.\d+)?\s*(?:元|块|克|份|股|张)?/g,' ');
+  v=v.replace(/[\s,，。·|｜:：;；()（）]/g,' ').trim();
+  const parts=v.split(/\s+/).filter(x=>x.length>1&&!/^\d+$/.test(x));
+  const name=(parts[0]||'').slice(0,12);
+  return (!name||name===cat)?'':name;
+}
+function holdQtyFromNote(note){
+  const m=String(note||'').match(/(\d+(?:\.\d+)?)\s*(克|份|股|张)/);
+  return m?+m[1]:0;
+}
+function holdMatchTx(p,t){
+  const note=String(t.note||''),kw=String(p.matchNote||'').trim();
+  if(kw&&(note.includes(kw)||kw.includes(note)&&note.length>=2))return true;
+  return !!(p.matchCat&&!kw&&t.cat===p.matchCat);
+}
+/* 明细里出现理财类名称但持仓中没有 → 自动新增一条 */
+function autoDiscoverHoldings(h,tx){
+  const ps=h.products||(h.products=[]);
+  let changed=false;
+  tx.forEach(t=>{
+    if(!HOLD_CATS.includes(t.cat)&&!/基金|股票|债券|保险|理财|黄金|贵金属|存款|余额宝/.test(t.note||''))return;
+    const nm=holdNameFromNote(t.note,t.cat);
+    if(!nm||['贵金属','理财','存款'].includes(nm))return;
+    if((h.ignoreAuto||[]).includes(nm))return;
+    if(ps.some(p=>p.name===nm||p.matchNote===nm||(p.matchNote&&(nm.includes(p.matchNote)||p.matchNote.includes(nm)))))return;
+    ps.push({id:'p'+Date.now()+Math.random().toString(36).slice(2,5),name:nm,baseQty:0,baseAmt:0,qty:0,amt:0,matchNote:nm,matchCat:t.cat,auto:true});
+    changed=true;
+  });
+  if(changed)save();
+}
 function holdingVals(){
   const h=holdBag();
-  const add=c=>inBook(DB.tx).filter(t=>t.cat===c).reduce((s,t)=>s+(t.type==='expense'?t.amt:-t.amt),0);
+  (h.products||[]).forEach(p=>{
+    if(!('baseQty' in p))p.baseQty=+Number(p.qty||0).toFixed(2);
+    if(!('baseAmt' in p))p.baseAmt=+Number(p.amt||0).toFixed(2);
+    if(!('matchNote' in p))p.matchNote='';
+    if(!('matchCat' in p))p.matchCat='';
+  });
+  const tx=inBook(DB.tx).filter(t=>t.type==='expense'||t.type==='income');
+  autoDiscoverHoldings(h,tx);
+  const used=new Set();
   const products=h.products||[];
+  const pFlows=products.map(p=>{
+    let amt=0,qty=0;
+    tx.forEach(t=>{
+      if(used.has(t.id)||!holdMatchTx(p,t))return;
+      const sign=t.type==='expense'?1:-1;
+      amt+=sign*Number(t.amt||0);
+      const q=holdQtyFromNote(t.note);if(q)qty+=sign*q;
+      used.add(t.id);
+    });
+    return {amt:+amt.toFixed(2),qty:+qty.toFixed(2)};
+  });
+  let flowGold=0,flowGoldQty=0,flowFund=0;
+  tx.forEach(t=>{
+    if(used.has(t.id))return;
+    const sign=t.type==='expense'?1:-1,q=holdQtyFromNote(t.note);
+    if(t.cat==='贵金属'){
+      flowGold+=sign*Number(t.amt||0);
+      if(q)flowGoldQty+=sign*q;
+      used.add(t.id);
+    }else if(t.cat==='理财'){
+      flowFund+=sign*Number(t.amt||0);
+      used.add(t.id);
+    }
+  });
   const baseGold=+(Number(h.goldAmt||0)).toFixed(2),baseFund=+(Number(h.fundAmt||0)).toFixed(2);
-  const flowGold=+add('贵金属').toFixed(2),flowFund=+add('理财').toFixed(2);
-  return {qty:h.goldQty,gold:+(baseGold+flowGold).toFixed(2),fund:+(baseFund+flowFund).toFixed(2),baseGold,baseFund,flowGold,flowFund,base:h,products};
+  return {
+    qty:+(Number(h.goldQty||0)+flowGoldQty).toFixed(2),
+    gold:+(baseGold+flowGold).toFixed(2),
+    fund:+(baseFund+flowFund).toFixed(2),
+    baseGold,baseFund,flowGold:+flowGold.toFixed(2),flowFund:+flowFund.toFixed(2),flowGoldQty:+flowGoldQty.toFixed(2),
+    base:h,products,productFlows:pFlows
+  };
 }
+
 function dstr(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const firstOfMonth=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`};
-const RANGE={stats:{s:firstOfMonth(),e:dstr(new Date())},report:{s:firstOfMonth(),e:dstr(new Date())}};
+const RANGE={stats:{s:firstOfMonth(),e:dstr(new Date())},report:{s:firstOfMonth(),e:dstr(new Date())},detail:{s:'',e:''}};
 function inRange(t,r){return (!r.s||t.date>=r.s)&&(!r.e||t.date<=r.e)}
 function rangeTx(key){return inBook(DB.tx).filter(t=>inRange(t,RANGE[key]))}
 function barChart(data){
@@ -587,10 +663,14 @@ function txRowHTML(t){
 function rDetail(){
   let tx=inBook(DB.tx).slice().sort((a,b)=>b.date.localeCompare(a.date));
   if(fltType!=='all')tx=tx.filter(t=>t.type===fltType);
+  tx=tx.filter(t=>inRange(t,RANGE.detail));
   const list=tx.map(txRowHTML).join('')||'<div class="empty">暂无账目</div>';
   const preview=nlLast?`<div style="margin-top:10px"><span class="nl-tag">${nlLast.type==='income'?'收入':'支出'}</span><span class="nl-tag">${nlLast.cat}</span><span class="nl-tag">${nlLast.account||'默认账户'}</span><span class="nl-tag">${money(nlLast.amt)}</span><span class="nl-tag">${nlLast.date}</span></div>`:'';
   page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" placeholder="输入一句话，或上传支付截图"><button class="mini-btn cam" id="nlCam" title="上传支付截图识别">📷</button><button class="mini-btn add" id="nlGo">记入</button></div><input type="file" id="nlFile" accept="image/*" style="display:none"><div class="ocr-status" id="ocrStatus"></div><div class="hint" style="margin-top:6px">试试「昨天打车35块」「支付宝吃饭28元」，或点 📷 上传支付截图，AI 自动识别类型 / 分类 / 账户 / 金额。</div>${preview}</div>
+  <div class="card"><h3>时间筛选</h3>${rangePicker('detail')}<button class="mini-btn sec" id="dtReset" style="margin-top:2px">清除时间筛选</button><div class="hint" style="margin-top:6px">${RANGE.detail.s||'不限'} ~ ${RANGE.detail.e||'不限'}，共 ${tx.length} 笔</div></div>
   <div class="card"><div class="filters"><button class="${fltType==='all'?'on':''}" data-f="all">全部</button><button class="${fltType==='expense'?'on':''}" data-f="expense">支出</button><button class="${fltType==='income'?'on':''}" data-f="income">收入</button><button class="${fltType==='transfer'?'on':''}" data-f="transfer">不计收支</button></div>${list}</div>`);
+  bindRange('detail');
+  $('dtReset').onclick=()=>{RANGE.detail={s:'',e:''};rDetail()};
   $('content').querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{fltType=b.dataset.f;rDetail()});
   $('nlGo').onclick=()=>{
     const p=parseNL($('nlText').value);
@@ -725,9 +805,22 @@ function rStats(){
   const mk=(cats,type)=>cats.map(c=>({n:c,v:tx.filter(t=>t.type===type&&t.cat===c).reduce((s,t)=>s+t.amt,0),c:CATS[c].c,e:CATS[c].e}));
   const exData=mk(EXP_CATS,'expense'),inData=mk(INC_CATS,'income');
   const exTotal=exData.reduce((s,d)=>s+d.v,0),inTotal=inData.reduce((s,d)=>s+d.v,0);
+  const ACC_COLORS=['#f0a0b8','#a8c8e8','#8fc9a8','#f0b8a0','#b8a8dc','#e6c07a','#a8d8c8'];
+  const accData=type=>{
+    const m={};tx.filter(t=>t.type===type).forEach(t=>{const n=t.accountName||'未设置账户';m[n]=(m[n]||0)+t.amt});
+    const icons={bank:'🏦',wechat:'💬',alipay:'🅰️',cash:'💵',other:'💳'};
+    return Object.entries(m).map(([n,v],i)=>{
+      const acc=inBook(DB.accounts).find(a=>a.name===n);
+      return {n,v,c:ACC_COLORS[i%ACC_COLORS.length],e:acc?(icons[acc.type]||'💳'):'💳'};
+    }).sort((a,b)=>b.v-a.v);
+  };
+  const aeData=accData('expense'),aiData=accData('income');
+  const aeTotal=aeData.reduce((s,d)=>s+d.v,0),aiTotal=aiData.reduce((s,d)=>s+d.v,0);
   page(MODULES[2],`<div class="card"><h3>统计时间范围</h3>${rangePicker('stats')}</div>
-  <div class="chart-card"><h3>支出构成</h3>${barChart(exData)}${catCards(exData,exTotal)}</div>
-  <div class="chart-card"><h3>收入构成</h3>${barChart(inData)}${catCards(inData,inTotal)}</div>
+  <div class="chart-card"><h3>支出构成（按分类）</h3>${barChart(exData)}${catCards(exData,exTotal)}</div>
+  <div class="chart-card"><h3>收入构成（按分类）</h3>${barChart(inData)}${catCards(inData,inTotal)}</div>
+  <div class="chart-card"><h3>账户支出构成</h3>${aeData.length?barChart(aeData)+catCards(aeData,aeTotal):'<div class="empty">该时间段暂无账户支出</div>'}</div>
+  <div class="chart-card"><h3>账户收入构成</h3>${aiData.length?barChart(aiData)+catCards(aiData,aiTotal):'<div class="empty">该时间段暂无账户收入</div>'}</div>
   <div class="chart-card"><h3>结余走势</h3>${trendChart(tx)}</div>`);
   bindRange('stats');
 }
@@ -817,54 +910,74 @@ function addAccountDialog(){
 }
 function rFinance(){
   const h=holdingVals();
-  const edit=(key,label,obj)=>{const cur=obj?obj[key]:h.base[key];const v=prompt('修改'+label,cur);if(v!==null&&!isNaN(parseFloat(v))){const n=+parseFloat(v).toFixed(2);if(obj)obj[key]=n;else h.base[key]=n;save();render();toast(label+'已更新')}};
-  h.base.hidden=h.base.hidden||[];
-  const hidden=h.base.hidden;
+  const hidden=h.base.hidden||[];
+  const editMain=(key,label)=>{
+    const v=prompt('修改'+label,h.base[key]);
+    if(v!==null&&!isNaN(parseFloat(v))){h.base[key]=+parseFloat(v).toFixed(2);save();render();toast(label+'已更新')}
+  };
   const row=(name,qty,amt,qtyKey,amtKey,delKey,src)=>`<div class="hold-row"><div class="hn">${name}</div><div class="hv">
     <div><span class="l">持仓数量：</span>${qtyKey?`<span class="inline-num" data-ek="${qtyKey}" title="点击修改">${qty}</span>`:`<span>${qty}</span>`}</div>
     <div><span class="l">持仓金额：</span><span class="inline-num" data-ek="${amtKey}" title="点击修改">${money(amt)}</span></div>
   </div><button class="mini-btn danger" data-delhold="${delKey}">删除</button>${src?`<div class="src">${src}</div>`:''}</div>`;
   let rows='';
-  if(!hidden.includes('gold'))rows+=row('🥇 贵金属',h.qty,h.gold,'goldQty','goldAmt','gold',`手动 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowGold))}`);
+  if(!hidden.includes('gold'))rows+=row('🥇 贵金属',h.qty,h.gold,'goldQty','goldAmt','gold',`手动数量 ${h.base.goldQty} / 金额 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowGold))}`);
   if(!hidden.includes('fund'))rows+=row('💼 理财','—',h.fund,'','fundAmt','fund',`手动 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowFund))}`);
+  const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS];
   (h.products||[]).forEach((p,i)=>{
-    rows+=`<div class="hold-row"><div class="hn">${p.name}</div><div class="hv">
-      <div><span class="l">持仓数量：</span><span class="inline-num" data-pq="${i}" title="点击修改">${p.qty}</span></div>
-      <div><span class="l">持仓金额：</span><span class="inline-num" data-pa="${i}" title="点击修改">${money(p.amt)}</span></div>
-    </div><button class="mini-btn danger" data-delprod="${i}">删除</button></div>`;
+    const f=h.productFlows[i]||{amt:0,qty:0};
+    const qty=+(Number(p.baseQty||0)+f.qty).toFixed(2),amt=+(Number(p.baseAmt||0)+f.amt).toFixed(2);
+    rows+=`<div class="hold-row"><div class="hn">${p.name}${p.auto?'<span class="auto-tag">自动</span>':''}</div><div class="hv">
+      <div><span class="l">持仓数量：</span><span class="inline-num" data-pq="${i}" title="点击修改">${qty}</span></div>
+      <div><span class="l">持仓金额：</span><span class="inline-num" data-pa="${i}" title="点击修改">${money(amt)}</span></div>
+    </div><button class="mini-btn danger" data-delprod="${i}">删除</button><div class="src">手动 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细 ${money(Math.abs(f.amt))}${p.matchNote?'（备注「'+p.matchNote+'」）':(p.matchCat?'（分类「'+p.matchCat+'」）':'（未绑定明细）')}</div></div>`;
   });
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
-    <div class="card"><h3>持仓怎么算</h3><div class="hint">持仓金额 = 手动基数 + 明细分类净额。在「明细」里记一笔分类为「贵金属 / 理财」的支出视为买入（金额增加），收入视为卖出（金额减少），保存后这里会自动更新；点金额可手动调整基数。</div></div>`);
-  // 主项点击编辑：按 data 属性精确绑定
+    <div class="card"><h3>持仓怎么算</h3><div class="hint">每一项持仓 = 手动填写的基数 + 明细自动统计。记一笔支出视为买入（数量、金额增加），收入视为卖出（减少）；可按备注关键词或分类绑定明细。明细中出现尚未建立持仓的名称时，会自动新增一项；能匹配到持仓的明细优先归集到该项，未匹配的分类金额归入「贵金属 / 理财」主项。点数量或金额可手动修改、调整绑定。</div></div>`);
   const labels={goldQty:'贵金属持仓数量（克）',goldAmt:'贵金属持仓金额',fundAmt:'理财持仓金额'};
-  $('content').querySelectorAll('[data-ek]').forEach(el=>el.onclick=()=>edit(el.dataset.ek,labels[el.dataset.ek]));
-  $('content').querySelectorAll('[data-pq]').forEach(el=>el.onclick=()=>{
-    const p=h.products[+el.dataset.pq];edit('qty','持仓数量',p);
-  });
-  $('content').querySelectorAll('[data-pa]').forEach(el=>el.onclick=()=>{
-    const p=h.products[+el.dataset.pa];edit('amt','持仓金额',p);
-  });
+  $('content').querySelectorAll('[data-ek]').forEach(el=>el.onclick=()=>editMain(el.dataset.ek,labels[el.dataset.ek]));
+  $('content').querySelectorAll('[data-pq],[data-pa]').forEach(el=>el.onclick=()=>productDialog(el.dataset.pq!==undefined?+el.dataset.pq:+el.dataset.pa,allCats));
   $('content').querySelectorAll('[data-delhold]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.delhold,nm=k==='gold'?'贵金属':'理财';
     if(confirm('确定删除「'+nm+'」持仓栏？')){hidden.push(k);if(k==='gold'){h.base.goldQty=0;h.base.goldAmt=0}else h.base.fundAmt=0;save();render();toast('已删除「'+nm+'」')}
   });
   $('content').querySelectorAll('[data-delprod]').forEach(el=>el.onclick=()=>{
     const i=+el.dataset.delprod,p=h.products[i];
-    if(confirm('确定删除「'+p.name+'」？')){h.products.splice(i,1);save();render();toast('已删除')}
+    if(confirm('确定删除「'+p.name+'」？')){
+      if(p.matchNote){h.base.ignoreAuto=h.base.ignoreAuto||[];h.base.ignoreAuto.push(p.matchNote)}
+      h.products.splice(i,1);save();render();toast('已删除')
+    }
   });
-  $('newProduct').onclick=()=>{
-    openSheet(`<h3>新增持仓</h3><div class="field"><label>名称</label><input id="npName" placeholder="例如：基金定投"></div>
-      <div class="field"><label>持仓数量</label><input id="npQty" type="number" step="0.01" placeholder="0.00"></div>
-      <div class="field"><label>持仓金额</label><input id="npAmt" type="number" step="0.01" placeholder="0.00"></div>
-      <button class="btn add" id="npOk">保存</button><button class="close" onclick="closeSheet()">✕</button>`);
-    $('npOk').onclick=()=>{
-      const name=$('npName').value.trim(),qty=parseFloat($('npQty').value),amt=parseFloat($('npAmt').value);
-      if(!name||isNaN(amt)){toast('请填写名称与持仓金额');return}
-      h.base.products=h.base.products||[];h.base.products.push({name,qty:isNaN(qty)?0:qty,amt:+amt.toFixed(2)});
-      save();closeSheet();render();toast('持仓已添加');
-    };
+  $('newProduct').onclick=()=>productDialog(-1,allCats);
+}
+/* 持仓项：手动填写 + 明细自动绑定 */
+function productDialog(i,allCats){
+  const h=holdBag(),p=i>=0?(h.products||[])[i]:null;
+  if(i>=0&&!p){toast('持仓项不存在');return}
+  const f=p?(holdingVals().productFlows[i]||{amt:0,qty:0}):{amt:0,qty:0};
+  openSheet(`<h3>${p?'修改持仓':'新增持仓'}</h3>
+    <div class="field"><label>名称</label><input id="pdName" value="${p?escHtml(p.name):''}" placeholder="例如：基金定投"></div>
+    <div class="field"><label>手动持仓数量</label><input id="pdQty" type="number" step="0.01" value="${p?(p.baseQty||0):0}"></div>
+    <div class="field"><label>手动持仓金额</label><input id="pdAmt" type="number" step="0.01" value="${p?(p.baseAmt||0):0}"></div>
+    <div class="field"><label>自动匹配 · 明细备注关键词</label><input id="pdNote" value="${p?escHtml(p.matchNote||''):''}" placeholder="留空则按分类匹配；例如：基金定投"></div>
+    <div class="field"><label>自动匹配 · 明细分类</label><select id="pdCat"><option value="">不按分类匹配</option>${allCats.map(c=>`<option ${p&&p.matchCat===c?'selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="hint" style="margin-bottom:10px">当前自动统计：数量 ${f.qty>=0?'+':''}${f.qty}，金额 ${f.amt>=0?'+':''}${money(f.amt)}（支出为买入，收入为卖出）。${p?'':'填写名称并保存后即可手动修改；若留空关键词，会按选择的分类自动统计。'}</div>
+    <div class="btn-row"><button class="btn add" id="pdOk">保存</button><button class="btn" onclick="closeSheet()">取消</button></div>
+    <button class="close" onclick="closeSheet()">✕</button>`);
+  $('pdOk').onclick=()=>{
+    const name=$('pdName').value.trim();
+    if(!name){toast('请输入名称');return}
+    const qty=parseFloat($('pdQty').value),amt=parseFloat($('pdAmt').value);
+    const kw=$('pdNote').value.trim(),cat=$('pdCat').value;
+    const dup=(h.products||[]).some(x=>x!==p&&(x.name===name||(kw&&x.matchNote===kw)));
+    if(dup){toast('已有同名或相同匹配规则的持仓，请直接修改该项');return}
+    const o=p||{id:'p'+Date.now()+Math.random().toString(36).slice(2,5),auto:false};
+    o.name=name;o.baseQty=isNaN(qty)?0:+qty.toFixed(2);o.baseAmt=isNaN(amt)?0:+amt.toFixed(2);
+    o.qty=o.baseQty;o.amt=o.baseAmt;o.matchNote=kw;o.matchCat=cat;o.auto=false;
+    if(!p)h.products.push(o);
+    save();closeSheet();render();toast(p?'持仓已更新':'持仓已添加');
   };
 }
+
 function rLoan(){
   const ls=inBook(DB.loans),active=ls.filter(l=>!l.settled);
   const rows=ls.map(l=>`<div class="row"><div class="ico">${l.type==='lend'?'🤝':'📌'}</div><div class="nm"><b style="${l.settled?'text-decoration:line-through;color:var(--muted)':''}">${l.person} · ${l.type==='lend'?'借出':'欠人'}</b><small>${l.note} · ${l.date}${l.settled?' · 已结清':''}</small></div><div class="amt ${l.type==='lend'?'in':'out'}" style="${l.settled?'color:var(--muted)':''}">${money(l.settled?0:l.amt)}</div><div style="display:flex;flex-direction:column;gap:5px;flex:none">${l.settled?'':`<button class="mini-btn sec" data-settle="${l.id}">结清</button>`}<button class="mini-btn danger" data-delloan="${l.id}">删除</button></div></div>`).join('')||'<div class="empty">暂无借贷记录</div>';
