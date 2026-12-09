@@ -1049,24 +1049,25 @@ function rFinance(){
     if(v!==null&&!isNaN(parseFloat(v))){h.base[key]=+parseFloat(v).toFixed(2);save();render();toast(label+'已更新')}
   };
   const mainName=(key,def)=>(h.base.names&&h.base.names[key])||def;
-  const row=(name,qty,amt,qtyKey,amtKey,delKey,src,renameKey)=>`<div class="hold-row"><div class="hn">${renameKey?`<span class="inline-name" data-renmain="${renameKey}" title="点击修改名称">${name}</span>`:name}</div><div class="hv">
-    <div><span class="l">持仓数量：</span>${qtyKey?`<span class="inline-num" data-ek="${qtyKey}" title="点击修改">${qty}</span>`:`<span>${qty}</span>`}</div>
-    <div><span class="l">持仓金额：</span><span class="inline-num" data-ek="${amtKey}" title="点击修改">${money(amt)}</span></div>
+  const row=(name,initAmt,initKey,curAmt,curQty,delKey,src,renameKey)=>`<div class="hold-row"><div class="hn">${renameKey?`<span class="inline-name" data-renmain="${renameKey}" title="点击修改名称">${name}</span>`:name}</div><div class="hv">
+    <div><span class="l">初始持仓金额：</span><span class="inline-num" data-einit="${initKey}" title="点击修改">${money(initAmt)}</span></div>
+    <div><span class="l">当前持仓金额：</span><span>${money(curAmt)}</span></div>
+    <div><span class="l">持仓数量：</span><span>${curQty}</span></div>
   </div><button class="mini-btn danger" data-delhold="${delKey}">删除</button>${src?`<div class="src">${src}</div>`:''}</div>`;
   let rows='';
-  if(!hidden.includes('gold'))rows+=row(mainName('gold','🥇 贵金属'),h.qty,h.gold,'goldQty','goldAmt','gold',`手动数量 ${h.base.goldQty} / 金额 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowGold))}`,'gold');
-  if(!hidden.includes('fund'))rows+=row(mainName('fund','💼 理财'),'—',h.fund,'','fundAmt','fund',`手动 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细分类 ${money(Math.abs(h.flowFund))}`,'fund');
+  if(!hidden.includes('gold'))rows+=row(mainName('gold','🥇 贵金属'),h.baseGold,'goldAmt',h.flowGold,h.flowGoldQty,'gold',`当前持仓金额 = 明细分类净额 ${money(h.flowGold)}${h.base.goldQty?'（历史手动数量 '+h.base.goldQty+' 不再计入）':''}`,'gold');
+  if(!hidden.includes('fund'))rows+=row(mainName('fund','💼 理财'),h.baseFund,'fundAmt',h.flowFund,'—','fund',`当前持仓金额 = 明细分类净额 ${money(h.flowFund)}`,'fund');
   const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS];
   (h.products||[]).forEach((p,i)=>{
     const f=h.productFlows[i]||{amt:0,qty:0};
-    const qty=+(Number(p.baseQty||0)+f.qty).toFixed(2),amt=+(Number(p.baseAmt||0)+f.amt).toFixed(2);
     rows+=`<div class="hold-row"><div class="hn"><span class="inline-name" data-renprod="${i}" title="点击修改名称">${p.name}</span>${p.auto?'<span class="auto-tag">自动</span>':''}</div><div class="hv">
-      <div><span class="l">持仓数量：</span><span class="inline-num" data-pq="${i}" title="点击修改">${qty}</span></div>
-      <div><span class="l">持仓金额：</span><span class="inline-num" data-pa="${i}" title="点击修改">${money(amt)}</span></div>
-    </div><button class="mini-btn danger" data-delprod="${i}">删除</button><div class="src">手动 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细 ${money(Math.abs(f.amt))}${p.matchNote?'（备注「'+p.matchNote+'」）':(p.matchCat?'（分类「'+p.matchCat+'」）':'（未绑定明细）')}</div></div>`;
+      <div><span class="l">初始持仓金额：</span><span class="inline-num" data-pinit="${i}" title="点击修改">${money(p.baseAmt||0)}</span></div>
+      <div><span class="l">当前持仓金额：</span><span>${money(f.amt)}</span></div>
+      <div><span class="l">持仓数量：</span><span>${f.qty}</span></div>
+    </div><button class="mini-btn danger" data-delprod="${i}">删除</button><div class="src">当前持仓金额 / 数量均由明细统计（购买 − 赎回${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}）</div></div>`;
   });
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
-    <div class="card"><h3>持仓怎么算</h3><div class="hint">每一项持仓 = 手动填写的基数 + 明细自动统计。<b>持仓金额 = 购买金额 − 赎回金额，持仓数量 = 购买数量 − 赎回数量 / 提取数量</b>。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入」算买入（增加），「赎回/卖出/提取/取出/减仓」算卖出（减少）；数量取备注里的<b>购买数量 / 赎回数量 / 提取数量</b>字段（也支持「数字+克/份/股/张」写法）。备注没写动作词时，才按明细类型兜底（支出=买入，收入=卖出）。明细变更后自动实时更新；点数量或金额可手动修改、调整绑定。</div></div>`);
+    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>由你手动填写（点数字可修改），作为一个起始基准。<b>当前持仓金额 = 购买金额 − 赎回金额，持仓数量 = 购买数量 − 赎回数量 / 提取数量</b>，这两项完全由明细统计得出，不包含初始金额。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入」算买入（增加），「赎回/卖出/提取/取出/减仓」算卖出（减少）；数量取备注里的<b>购买数量 / 赎回数量 / 提取数量</b>字段（也支持「数字+克/份/股/张」写法）。备注没写动作词时，才按明细类型兜底（支出=买入，收入=卖出）。明细变更后自动实时更新；点初始金额或名称可手动修改、调整绑定。</div></div>`);
   $('content').querySelectorAll('[data-renmain]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.renmain,def=k==='gold'?'🥇 贵金属':'💼 理财';
     inlineRename(el,mainName(k,def),v=>{h.base.names=h.base.names||{};h.base.names[k]=v;save();render();toast('名称已修改')});
@@ -1075,9 +1076,9 @@ function rFinance(){
     const i=+el.dataset.renprod,p=h.products[i];if(!p)return;
     inlineRename(el,p.name,v=>{p.name=v;if(p.matchNote)p.matchNote=v;save();render();toast('名称已修改')});
   });
-  const labels={goldQty:'贵金属持仓数量（克）',goldAmt:'贵金属持仓金额',fundAmt:'理财持仓金额'};
-  $('content').querySelectorAll('[data-ek]').forEach(el=>el.onclick=()=>editMain(el.dataset.ek,labels[el.dataset.ek]));
-  $('content').querySelectorAll('[data-pq],[data-pa]').forEach(el=>el.onclick=()=>productDialog(el.dataset.pq!==undefined?+el.dataset.pq:+el.dataset.pa,allCats));
+  const labels={goldAmt:'贵金属初始持仓金额',fundAmt:'理财初始持仓金额'};
+  $('content').querySelectorAll('[data-einit]').forEach(el=>el.onclick=()=>editMain(el.dataset.einit,labels[el.dataset.einit]));
+  $('content').querySelectorAll('[data-pinit]').forEach(el=>el.onclick=()=>productDialog(+el.dataset.pinit,allCats));
   $('content').querySelectorAll('[data-delhold]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.delhold,nm=k==='gold'?'贵金属':'理财';
     if(confirm('确定删除「'+nm+'」持仓栏？')){hidden.push(k);if(k==='gold'){h.base.goldQty=0;h.base.goldAmt=0}else h.base.fundAmt=0;save();render();toast('已删除「'+nm+'」')}
@@ -1098,22 +1099,22 @@ function productDialog(i,allCats){
   const f=p?(holdingVals().productFlows[i]||{amt:0,qty:0}):{amt:0,qty:0};
   openSheet(`<h3>${p?'修改持仓':'新增持仓'}</h3>
     <div class="field"><label>名称</label><input id="pdName" value="${p?escHtml(p.name):''}" placeholder="例如：基金定投"></div>
-    <div class="field"><label>手动持仓数量</label><input id="pdQty" class="big-num" type="number" step="0.01" value="${p?(p.baseQty||0):0}"></div>
-    <div class="field"><label>手动持仓金额</label><input id="pdAmt" class="big-num" type="number" step="0.01" value="${p?(p.baseAmt||0):0}"></div>
+    <div class="field"><label>初始持仓金额（手动填写）</label><input id="pdAmt" class="big-num" type="number" step="0.01" value="${p?(p.baseAmt||0):0}"></div>
     <div class="field"><label>自动匹配 · 明细备注关键词</label><input id="pdNote" value="${p?escHtml(p.matchNote||''):''}" placeholder="留空则按分类匹配；例如：基金定投"></div>
     <div class="field"><label>自动匹配 · 明细分类</label><select id="pdCat"><option value="">不按分类匹配</option>${allCats.map(c=>`<option ${p&&p.matchCat===c?'selected':''}>${c}</option>`).join('')}</select></div>
-    <div class="hint" style="margin-bottom:10px">当前自动统计：数量 ${f.qty>=0?'+':''}${f.qty}，金额 ${f.amt>=0?'+':''}${money(f.amt)}（备注写「买入/购买/赎回/提取」等动作词时以备注为准，未写则支出为买入、收入为卖出）。${p?'':'填写名称并保存后即可手动修改；若留空关键词，会按选择的分类自动统计。'}</div>
+    <div class="hint" style="margin-bottom:10px">初始持仓金额仅作起始基准、由你手动填写；当前持仓金额与持仓数量完全由明细统计得出，不含初始金额。明细统计：金额 ${f.amt>=0?'+':''}${money(f.amt)}，数量 ${f.qty>=0?'+':''}${f.qty}（备注写「买入/购买/赎回/提取」等动作词时以备注为准，未写则支出为买入、收入为卖出）。${p?'':'填写名称并保存后即可手动修改初始金额；若留空关键词，会按选择的分类自动统计。'}</div>
     <div class="btn-row"><button class="btn add" id="pdOk">保存</button><button class="btn" onclick="closeSheet()">取消</button></div>
     <button class="close" onclick="closeSheet()">✕</button>`);
   $('pdOk').onclick=()=>{
     const name=$('pdName').value.trim();
     if(!name){toast('请输入名称');return}
-    const qty=parseFloat($('pdQty').value),amt=parseFloat($('pdAmt').value);
+    const amt=parseFloat($('pdAmt').value);
     const kw=$('pdNote').value.trim(),cat=$('pdCat').value;
     const dup=(h.products||[]).some(x=>x!==p&&(x.name===name||(kw&&x.matchNote===kw)));
     if(dup){toast('已有同名或相同匹配规则的持仓，请直接修改该项');return}
     const o=p||{id:'p'+Date.now()+Math.random().toString(36).slice(2,5),auto:false};
-    o.name=name;o.baseQty=isNaN(qty)?0:+qty.toFixed(2);o.baseAmt=isNaN(amt)?0:+amt.toFixed(2);
+    o.name=name;o.baseAmt=isNaN(amt)?0:+amt.toFixed(2);
+    if(o.baseQty===undefined)o.baseQty=0;
     o.qty=o.baseQty;o.amt=o.baseAmt;o.matchNote=kw;o.matchCat=cat;o.auto=false;
     if(!p)h.products.push(o);
     save();closeSheet();render();toast(p?'持仓已更新':'持仓已添加');
