@@ -724,10 +724,20 @@ function rDetail(){
   const list=tx.map(txRowHTML).join('')||'<div class="empty">暂无账目</div>';
   const preview=nlLast?`<div style="margin-top:10px"><span class="nl-tag">${nlLast.type==='income'?'收入':'支出'}</span><span class="nl-tag">${nlLast.cat}</span><span class="nl-tag">${nlLast.account||'默认账户'}</span><span class="nl-tag">${money(nlLast.amt)}</span><span class="nl-tag">${nlLast.date}</span></div>`:'';
   page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" placeholder="输入一句话，或上传支付截图"><button class="mini-btn cam" id="nlCam" title="上传支付截图识别">📷</button><button class="mini-btn add" id="nlGo">记入</button></div><input type="file" id="nlFile" accept="image/*" style="display:none"><div class="ocr-status" id="ocrStatus"></div><div class="hint" style="margin-top:6px">试试「昨天打车35块」「支付宝吃饭28元」，或点 📷 上传支付截图，AI 自动识别类型 / 分类 / 账户 / 金额。</div>${preview}</div>
-  <div class="card"><h3>时间筛选</h3>${rangePicker('detail')}<button class="mini-btn sec" id="dtReset" style="margin-top:2px">清除时间筛选</button><div class="hint" style="margin-top:6px">${RANGE.detail.s||'不限'} ~ ${RANGE.detail.e||'不限'}，共 ${tx.length} 笔</div></div>
+  <div class="card"><h3>时间筛选</h3>${rangePicker('detail')}<div class="btn-row" style="margin-top:6px"><button class="mini-btn sec" id="dtReset">清除时间筛选</button><button class="mini-btn danger" id="dtDelAll">🗑 一键删除明细</button></div><div class="hint" style="margin-top:6px">${RANGE.detail.s||'不限'} ~ ${RANGE.detail.e||'不限'}，共 ${tx.length} 笔。一键删除会清除所选时间范围内的全部明细；未选时间范围则清除当前账本全部明细。</div></div>
   <div class="card"><div class="filters"><button class="${fltType==='all'?'on':''}" data-f="all">全部</button><button class="${fltType==='expense'?'on':''}" data-f="expense">支出</button><button class="${fltType==='income'?'on':''}" data-f="income">收入</button><button class="${fltType==='transfer'?'on':''}" data-f="transfer">不计收支</button></div>${list}</div>`);
   bindRange('detail');
   $('dtReset').onclick=()=>{RANGE.detail={s:'',e:''};rDetail()};
+  $('dtDelAll').onclick=()=>{
+    const hasRange=!!(RANGE.detail.s||RANGE.detail.e);
+    const targets=inBook(DB.tx).filter(t=>inRange(t,RANGE.detail));
+    if(!targets.length){toast('当前范围内没有可删除的明细');return}
+    const scope=hasRange?`「${RANGE.detail.s||'不限'} ~ ${RANGE.detail.e||'不限'}」`:'全部时间';
+    if(!confirm(`确定一键删除${scope}范围内的 ${targets.length} 笔明细？此操作不可恢复。`))return;
+    const ids=new Set(targets.map(t=>t.id));
+    DB.tx=DB.tx.filter(t=>!ids.has(t.id));
+    save();render();toast(`✓ 已删除 ${targets.length} 笔明细`);
+  };
   $('content').querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{fltType=b.dataset.f;rDetail()});
   $('nlGo').onclick=()=>{
     const p=parseNL($('nlText').value);
@@ -1324,8 +1334,13 @@ function billCat(note,type){
   if(type==='expense'&&!EXP_CATS.includes(cat))cat='其他支出';
   return cat;
 }
-function billAccount(src,row){
+function billAccount(src,row,cell){
   const txt=(row||[]).join(' ');
+  // 账单里明确的账户列（支付方式 / 账户 / 交易渠道）优先，保留具体账户名
+  if(cell){
+    const v=String(cell).trim();
+    if(v&&v!=='/'&&v.length<=24&&!/^\d+$/.test(v))return v;
+  }
   if(/微信|零钱|weixin/i.test(txt)||src==='wechat')return '微信';
   if(/支付宝|花呗|余额宝|alipay/i.test(txt)||src==='alipay')return '支付宝';
   if(/银行|bank|银联|信用卡|储蓄卡/i.test(txt)||src==='bank')return '银行卡';
@@ -1434,7 +1449,7 @@ function billFromRows(rows,src){
     if(!note)note=(r.find(c=>/[\u4e00-\u9fa5]/.test(c)&&c.length>1)||'').slice(0,30)||'账单消费';
     if(note.length>30)note=note.slice(0,30);
     const tradeNo=cols.no>=0?r[cols.no]:'';
-    const ball=billAccount(src,r);
+    const ball=billAccount(src,r,cols.acc>=0?r[cols.acc]:'');
     // 「不计收支 / 中性」行 → 记作「互转」，同时调整转出与转入账户
     if(billIsTransferRow(raw,io)){
       let party=cols.party>=0?r[cols.party]:'';
@@ -1523,21 +1538,20 @@ function billDupKeys(d){
   return keys;
 }
 let billPreview=[];
-/* 导入时按名称匹配账户；仅对「像自有账户」的名称自动建账户，陌生对方留空待用户指定 */
+/* 导入时按名称匹配账户；明细里的账户 / 转出账户 / 转入账户只要非空，都会自动建账户并随明细更新余额 */
 function ensureImportAcc(name){
   const nm=String(name||'').trim();
-  if(!nm)return null;
+  if(!nm||nm==='/'||nm==='未设置账户')return null;
   let a=inBook(DB.accounts).find(x=>x.name===nm)||inBook(DB.accounts).find(x=>x.name.includes(nm)||nm.includes(x.name));
   if(a)return a;
-  if(!/银行|信用卡|储蓄卡|微信|零钱|支付宝|余额宝|花呗|现金/.test(nm))return null;
-  const type=/微信|零钱/.test(nm)?'wechat':(/支付宝|余额宝|花呗/.test(nm)?'alipay':(/现金/.test(nm)?'cash':'bank'));
+  const type=/微信|零钱|零钱通/.test(nm)?'wechat':(/支付宝|余额宝|花呗|余额/.test(nm)?'alipay':(/现金|钱包/.test(nm)?'cash':(/银行|信用卡|储蓄卡|卡$|银行卡/.test(nm)?'bank':'other')));
   a={id:bid()+'-a'+Date.now()+'-'+Math.random().toString(36).slice(2,5),bookId:bid(),name:nm,type,initBalance:0};
   DB.accounts.push(a);return a;
 }
 function billImportDialog(){
   openSheet(`<h3>导入账单 · 自动识别消费明细</h3>
     <div class="hint" style="margin-bottom:10px">支持微信 / 支付宝账单（Excel、CSV、PDF）、银行卡账单（PDF），以及账单截图（图片）。文件仅在浏览器本地解析，不会上传。</div>
-    <div class="hint" style="margin-bottom:10px">账单中「不计收支 / 中性」的转账会记为「互转」（不计入收支统计）；若对方不是已有账户，导入后可在明细里点开补全。</div>
+    <div class="hint" style="margin-bottom:10px">账单中「不计收支 / 中性」的转账会记为「互转」（不计入收支统计）。明细中的账户、转出账户、转入账户若尚未存在，导入时会自动在「账户」模块中新建，并按明细实时更新余额。</div>
     <div class="field"><label>账单来源</label><select id="billSrc"><option value="auto">自动识别</option><option value="wechat">微信支付</option><option value="alipay">支付宝</option><option value="bank">银行卡</option></select></div>
     <div class="field"><label>选择账单文件</label><input type="file" id="billFile" accept=".xlsx,.xls,.csv,.txt,.pdf,image/*"></div>
     <div class="btn-row"><button class="btn add" id="billGo">🔍 识别明细</button><button class="btn sec" id="billImport" style="display:none">导入</button></div>
@@ -1581,9 +1595,8 @@ function billImportDialog(){
         DB.tx.unshift({id:bid()+'-t'+Date.now()+'-'+added,bookId:bid(),type:'transfer',cat:'互转',note:d.note,amt:d.amt,date:d.date,fromId:from?from.id:'',fromName:from?from.name:(d.fromName||''),toId:to?to.id:'',toName:to?to.name:(d.toName||''),accountId:'',accountName:'',tradeNo:String(d.tradeNo||'')});
         added++;trAdded++;return;
       }
-      let acc=ensureImportAcc(d.account);
-      if(!acc){acc={id:bid()+'-a'+Date.now()+'-'+added,bookId:bid(),name:d.account,type:'other',initBalance:0};DB.accounts.push(acc)}
-      DB.tx.unshift({id:bid()+'-t'+Date.now()+'-'+added,bookId:bid(),type:d.type,cat:d.cat,note:d.note,amt:d.amt,date:d.date,accountId:acc.id,accountName:acc.name,tradeNo:String(d.tradeNo||'')});
+      let acc=ensureImportAcc(d.account||'默认账户');
+      DB.tx.unshift({id:bid()+'-t'+Date.now()+'-'+added,bookId:bid(),type:d.type,cat:d.cat,note:d.note,amt:d.amt,date:d.date,accountId:acc?acc.id:'',accountName:acc?acc.name:'',tradeNo:String(d.tradeNo||'')});
       added++;
     });
     save();closeSheet();go('detail');toast(`✓ 已导入 ${added} 笔明细${trAdded?`（含 ${trAdded} 笔互转）`:''}${billPreview.length-added?'（跳过 '+(billPreview.length-added)+' 笔重复）':''}`);
