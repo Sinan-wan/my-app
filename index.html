@@ -256,11 +256,11 @@ const MODULES=[
   {id:'ai',name:'AI财富顾问',ava:2,sub:'智能洞察 · 你的专属财富小助手'},
   {id:'settings',name:'设置',ava:3,sub:'账号云端 · 数据备份与配置'}
 ];
-const EXP_CATS=['居住','购物','餐饮','学习','娱乐','交通','理财','存款','贵金属','其他支出'];
+const EXP_CATS=['居住','购物','餐饮','日常','学习','娱乐','交通','理财','存款','贵金属','其他支出'];
 const INC_CATS=['工资','一次性收入','补贴'];
 const TRANSFER_CATS=['互转'];
 const CATS={
-  '居住':{c:'#f0a0b8',e:'🏠'},'购物':{c:'#f7b8cf',e:'🛍️'},'餐饮':{c:'#ffc9a3',e:'🍜'},'学习':{c:'#b8a8dc',e:'📚'},
+  '居住':{c:'#f0a0b8',e:'🏠'},'购物':{c:'#f7b8cf',e:'🛍️'},'餐饮':{c:'#ffc9a3',e:'🍜'},'日常':{c:'#f3b8c8',e:'🧺'},'学习':{c:'#b8a8dc',e:'📚'},
   '娱乐':{c:'#a8c8e8',e:'🎮'},'交通':{c:'#a8d8c8',e:'🚕'},'理财':{c:'#e6c07a',e:'💼'},'存款':{c:'#d0b89a',e:'🏦'},
   '贵金属':{c:'#d9a441',e:'🥇'},'其他支出':{c:'#c8b8c0',e:'✨'},'互转':{c:'#b8b4e8',e:'🔄'},
   '工资':{c:'#8fc9a8',e:'💰'},'一次性收入':{c:'#f0b8a0',e:'🎁'},'补贴':{c:'#b8c8e8',e:'🧾'}
@@ -629,10 +629,32 @@ function rOverview(){
   bindAISection();
 }
 
+/* 一句话记账：识别日期，返回 {date, clean}（clean 为去掉日期表述后的文本，避免金额误读） */
+function parseDateNL(s){
+  const src=String(s||''),now=new Date();
+  const mk=(y,mo,da)=>{
+    const d=new Date(y,mo-1,da);
+    if(d.getFullYear()!==y||d.getMonth()!==mo-1||d.getDate()!==da)return '';
+    return `${y}-${String(mo).padStart(2,'0')}-${String(da).padStart(2,'0')}`;
+  };
+  let m=src.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
+  if(m){const d=mk(+m[1],+m[2],+m[3]);if(d)return {date:d,clean:src.replace(m[0],' ')}}
+  m=src.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
+  if(m){
+    let d=mk(now.getFullYear(),+m[1],+m[2]);
+    if(d&&d>dstr(now))d=mk(now.getFullYear()-1,+m[1],+m[2]);
+    if(d)return {date:d,clean:src.replace(m[0],' ')};
+  }
+  if(/前天/.test(src)){const dt=new Date(now);dt.setDate(dt.getDate()-2);return {date:dstr(dt),clean:src.replace('前天',' ')}}
+  if(/昨天/.test(src)){const dt=new Date(now);dt.setDate(dt.getDate()-1);return {date:dstr(dt),clean:src.replace('昨天',' ')}}
+  if(/今天/.test(src)){const dt=new Date(now);return {date:dstr(dt),clean:src.replace('今天',' ')}}
+  return {date:dstr(now),clean:src};
+}
 /* 一句话记账：自然语言解析 */
 function parseNL(text){
   const s=(text||'').trim();
-  const m=s.match(/(?:¥|￥)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|块钱)/i)||s.match(/(\d+(?:\.\d{1,2})?)/);
+  const dn=parseDateNL(s),clean=dn.clean;
+  const m=clean.match(/(?:¥|￥)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|块钱)/i)||clean.match(/(\d+(?:\.\d{1,2})?)/);
   const amt=m?parseFloat(m[1]):0;
   const type=/工资|收入|收到|奖金|补贴|报销|赚了|入账|发工资|发了/.test(s)?'income':'expense';
   let account=null;
@@ -651,6 +673,7 @@ function parseNL(text){
     [/基金|理财|股票|投资/,'理财'],
     [/金条|黄金|贵金属/,'贵金属'],
     [/存款|存钱|储蓄/,'存款'],
+    [/日常|日用|杂货/,'日常'],
     [/工资|薪水/,'工资'],
     [/奖金|一次性/,'一次性收入'],
     [/补贴|报销/,'补贴']
@@ -658,11 +681,7 @@ function parseNL(text){
   for(const [re,c] of rules){if(re.test(s)){cat=c;break}}
   if(type==='income'&&!INC_CATS.includes(cat))cat='工资';
   if(type==='expense'&&!EXP_CATS.includes(cat))cat='其他支出';
-  let date=dstr(new Date());
-  const dt=new Date();
-  if(/前天/.test(s)){dt.setDate(dt.getDate()-2);date=dstr(dt)}
-  else if(/昨天/.test(s)){dt.setDate(dt.getDate()-1);date=dstr(dt)}
-  return {type,cat,amt,account,date,note:s};
+  return {type,cat,amt,account,date:dn.date,note:s};
 }
 /* 支付截图 OCR 文本解析：复用 parseNL 并对截图常见格式做增强 */
 function parseReceipt(ocrText){
