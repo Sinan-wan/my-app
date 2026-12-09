@@ -298,8 +298,8 @@ if(!DB){DB=makeSeed();localStorage.setItem(KEY,JSON.stringify(DB))}
 /* 云端 */
 const CFG_KEY='lg_cloud_cfg_v1';
 const CLOUD_PRESET={url:'https://qqfmpsckaenxqdgngpdt.supabase.co',key:'sb_publishable_Yz44fWAKgrCV5ChyoVfYEg_KK5sP4B0'};
-const CLOUD={url:CLOUD_PRESET.url,key:CLOUD_PRESET.key,user:null,token:'',auto:false};
-try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||null;CLOUD.token=c.token||'';CLOUD.auto=!!c.auto;if(c.url)CLOUD.url=c.url;if(c.key)CLOUD.key=c.key}}catch(e){}
+const CLOUD={url:CLOUD_PRESET.url,key:CLOUD_PRESET.key,user:null,token:'',refreshToken:'',expiresAt:0,auto:false};
+try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||null;CLOUD.token=c.token||'';CLOUD.refreshToken=c.refreshToken||'';CLOUD.expiresAt=+c.expiresAt||0;CLOUD.auto=!!c.auto;if(c.url)CLOUD.url=c.url;if(c.key)CLOUD.key=c.key}}catch(e){}
 const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(CLOUD));
 function save(){localStorage.setItem(KEY,JSON.stringify(DB));if(CLOUD.auto&&CLOUD.token&&CLOUD.url&&CLOUD.key){clearTimeout(save._t);save._t=setTimeout(()=>cloudPush(true),1500)}}
 
@@ -320,6 +320,26 @@ function emojiLayer(){let h='';for(let r=0;r<2;r++)for(let c=0;c<4;c++){
 function cfgOk(){return !!(CLOUD.url&&CLOUD.key)}
 function loggedIn(){return !!(CLOUD.user&&CLOUD.token)}
 function headers(auth=true){const h={'apikey':CLOUD.key,'Content-Type':'application/json'};if(auth&&CLOUD.token)h['Authorization']='Bearer '+CLOUD.token;return h}
+/* JWT 自动续期：提前 60 秒刷新；refresh token 失效则清除登录态并提示重新登录 */
+const TOKEN_SKEW=60*1000;
+function applyAuth(j){
+  CLOUD.token=j.access_token||'';
+  if(j.refresh_token)CLOUD.refreshToken=j.refresh_token;
+  CLOUD.expiresAt=j.expires_at?(+j.expires_at*1000):(j.expires_in?Date.now()+(+j.expires_in)*1000:0);
+  if(j.user)CLOUD.user=j.user;
+  saveCfg();
+}
+function tokenExpiring(){return !CLOUD.token||(CLOUD.expiresAt>0&&Date.now()>=CLOUD.expiresAt-TOKEN_SKEW)}
+function clearLogin(){CLOUD.user=null;CLOUD.token='';CLOUD.refreshToken='';CLOUD.expiresAt=0;saveCfg();if(typeof updateSideAccount==='function')updateSideAccount()}
+async function cloudRefresh(){
+  if(!CLOUD.refreshToken)throw new Error('登录已过期，请重新登录');
+  const res=await fetch(CLOUD.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:headers(false),body:JSON.stringify({refresh_token:CLOUD.refreshToken})});
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok){clearLogin();throw new Error('登录已过期，请重新登录')}
+  applyAuth(j);return true;
+}
+async function ensureToken(){if(!CLOUD.token)return false;if(tokenExpiring())await cloudRefresh();return true}
+function isAuthError(res,j){return res.status===401&&/jwt|expired|token|invalid/i.test((j.message||j.msg||j.error_description||'')+' '+(j.code||''))}
 function normalizeUrl(u){return (u||'').trim().replace(/\/+$/,'')}
 async function cloudCheck(){
   cloudCheck.lastErr='';
@@ -341,23 +361,41 @@ async function cloudAuth(mode,email,password){
   const res=await fetch(CLOUD.url+path,{method:'POST',headers:headers(false),body:JSON.stringify({email,password})});
   const j=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(j.msg||j.message||j.error_description||'操作失败，请检查邮箱密码（密码至少6位）');
-  if(mode==='signup'){if(j.access_token){CLOUD.token=j.access_token;CLOUD.user=j.user;saveCfg();}return {needConfirm:!j.access_token}}
-  CLOUD.token=j.access_token;CLOUD.user=j.user;saveCfg();return {needConfirm:false};
+  if(mode==='signup'){if(j.access_token)applyAuth(j);return {needConfirm:!j.access_token}}
+  applyAuth(j);return {needConfirm:false};
 }
-function cloudLogout(){CLOUD.user=null;CLOUD.token='';saveCfg();render();toast('已退出登录')}
+function cloudLogout(){clearLogin();render();toast('已退出登录')}
 async function cloudPush(silent){
   if(!loggedIn()||!cfgOk()){if(!silent)toast('请先登录并配置云端');return false}
   try{
-    const res=await fetch(CLOUD.url+'/rest/v1/ledger_cloud?on_conflict=id',{method:'POST',headers:{...headers(),'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:CLOUD.user.id,data:DB,updated_at:new Date().toISOString()})});
-    if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.message||'上传失败 '+res.status)}
+    await ensureToken();
+    const doPush=()=>fetch(CLOUD.url+'/rest/v1/ledger_cloud?on_conflict=id',{method:'POST',headers:{...headers(),'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:CLOUD.user.id,data:DB,updated_at:new Date().toISOString()})});
+    let res=await doPush();
+    if(!res.ok){
+      let j=await res.json().catch(()=>({}));
+      if(isAuthError(res,j)){
+        if(CLOUD.refreshToken){await cloudRefresh();res=await doPush();j=await res.json().catch(()=>({}))}
+        else{clearLogin();throw new Error('登录已过期，请重新登录')}
+      }
+      if(!res.ok)throw new Error(j.message||j.msg||'上传失败 '+res.status);
+    }
     if(!silent)toast('✓ 数据已上传到云端');updateSideAccount();return true;
-  }catch(e){if(!silent)toast('上传失败：'+e.message);return false}
+  }catch(e){if(!silent)toast('上传失败：'+e.message);else if(/重新登录/.test(e.message))toast('自动同步已停止：'+e.message);return false}
 }
 async function cloudPull(){
   if(!loggedIn()||!cfgOk()){toast('请先登录并配置云端');return}
   try{
-    const res=await fetch(CLOUD.url+'/rest/v1/ledger_cloud?id=eq.'+CLOUD.user.id+'&select=data,updated_at',{headers:headers()});
-    if(!res.ok)throw new Error('下载失败 '+res.status);
+    await ensureToken();
+    const doPull=()=>fetch(CLOUD.url+'/rest/v1/ledger_cloud?id=eq.'+CLOUD.user.id+'&select=data,updated_at',{headers:headers()});
+    let res=await doPull();
+    if(!res.ok){
+      let j=await res.json().catch(()=>({}));
+      if(isAuthError(res,j)){
+        if(CLOUD.refreshToken){await cloudRefresh();res=await doPull();j=await res.json().catch(()=>({}))}
+        else{clearLogin();throw new Error('登录已过期，请重新登录')}
+      }
+      if(!res.ok)throw new Error(j.message||j.msg||'下载失败 '+res.status);
+    }
     const arr=await res.json();
     if(!arr.length){toast('云端暂无数据，可先上传');return}
     if(!arr[0].data||!arr[0].data.books)throw new Error('云端数据格式异常');
