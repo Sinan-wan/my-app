@@ -862,6 +862,7 @@ function editTxDialog(id){
   openSheet(`<h3>修改明细</h3>
     <div class="field"><label>类型</label><select id="edType"><option value="expense" ${t.type==='expense'?'selected':''}>支出</option><option value="income" ${t.type==='income'?'selected':''}>收入</option><option value="transfer" ${isT?'selected':''}>不计收支</option></select></div>
     <div class="field"><label>金额</label><input id="edAmt" type="number" step="0.01" value="${t.amt}"></div>
+    <div class="field"><label>记账日期</label><input id="edDate" type="date" value="${t.date||dstr(new Date())}"></div>
     <div class="field"><label>分类</label><select id="edCat">${catList.map(c=>`<option ${c===t.cat?'selected':''}>${c}</option>`).join('')}</select></div>
     <div class="field"><label>备注</label><input id="edNote" value="${(t.note||'').replace(/"/g,'&quot;')}"></div>
     ${accBlockHTML('ed',t.accountId||(accs[0]?accs[0].id:''),f0,t0)}
@@ -893,12 +894,13 @@ function editTxDialog(id){
     const amt=parseFloat($('edAmt').value);
     if(!amt||amt<=0){toast('请输入有效金额');return}
     const type=$('edType').value,cat=$('edCat').value;
+    const txDate=$('edDate').value||t.date||dstr(new Date());
     const note=$('edNote').value.trim()||(type==='transfer'?'互转':cat);
     if(type==='transfer'){
       const fromId=$('edFrom').value,toId=$('edTo').value;
       if(!fromId||!toId||fromId==='__new__'||toId==='__new__'){toast('请选择转出与转入账户');return}
       if(fromId===toId){toast('转出与转入账户不能相同');return}
-      t.type='transfer';t.cat='互转';t.amt=+amt.toFixed(2);t.note=note;
+      t.type='transfer';t.cat='互转';t.amt=+amt.toFixed(2);t.note=note;t.date=txDate;
       t.fromId=fromId;t.fromName=accLabel(fromId);t.toId=toId;t.toName=accLabel(toId);
       t.accountId='';t.accountName='';
       save();closeSheet();render();toast('明细已修改');return;
@@ -916,6 +918,7 @@ function editTxDialog(id){
     t.amt=+amt.toFixed(2);
     t.cat=cat;
     t.note=note;
+    t.date=txDate;
     t.fromId='';t.fromName='';t.toId='';t.toName='';
     if(accId!=='__keep'){t.accountId=accId;t.accountName=accName}
     const loanMsg=reconcileLoanForTx(t);
@@ -1848,6 +1851,7 @@ $('fab').onclick=()=>{
   openSheet(`<h3>记一笔</h3>
     <div class="field"><label>类型</label><select id="adType"><option value="expense">支出</option><option value="income">收入</option><option value="transfer">不计收支</option></select></div>
     <div class="field"><label>金额</label><input id="adAmt" type="number" step="0.01" placeholder="0.00"></div>
+    <div class="field"><label>记账日期</label><input id="adDate" type="date" value="${dstr(new Date())}"></div>
     <div class="field"><label>分类</label><select id="adCat">${EXP_CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
     <div class="field"><label>备注</label><input id="adNote" placeholder="选填"></div>
     ${accBlockHTML('ad',accs[0]?accs[0].id:'',f0,t0)}
@@ -1861,18 +1865,19 @@ $('fab').onclick=()=>{
   $('adOk').onclick=()=>{
     const amt=parseFloat($('adAmt').value);if(!amt||amt<=0){toast('请输入有效金额');return}
     const type=$('adType').value,cat=$('adCat').value;
+    const txDate=$('adDate').value||dstr(new Date());
     const note=$('adNote').value.trim()||(type==='transfer'?'互转':cat);
     if(type==='transfer'){
       const fromId=$('adFrom').value,toId=$('adTo').value;
       if(!fromId||!toId||fromId==='__new__'||toId==='__new__'){toast('请选择转出与转入账户');return}
       if(fromId===toId){toast('转出与转入账户不能相同');return}
-      DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type:'transfer',cat:'互转',note,amt:+amt.toFixed(2),date:dstr(new Date()),fromId,fromName:accLabel(fromId),toId,toName:accLabel(toId),accountId:'',accountName:''});
+      DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type:'transfer',cat:'互转',note,amt:+amt.toFixed(2),date:txDate,fromId,fromName:accLabel(fromId),toId,toName:accLabel(toId),accountId:'',accountName:''});
       save();closeSheet();toast('已记互转：'+accLabel(fromId)+' → '+accLabel(toId));render();return;
     }
     let accId=$('adAcc').value,accName='';
     if(accId==='__new__'){const nm=$('adNewAcc').value.trim();if(!nm){toast('请输入新账户名称');return}const na={id:bid()+'-a'+Date.now(),bookId:bid(),name:nm,type:'bank',initBalance:0};DB.accounts.push(na);accId=na.id;accName=nm}
     else{accName=accLabel(accId)}
-    const nt={id:bid()+'-t'+Date.now(),bookId:bid(),type,cat,note,amt:+amt.toFixed(2),date:dstr(new Date()),accountId:accId,accountName:accName};
+    const nt={id:bid()+'-t'+Date.now(),bookId:bid(),type,cat,note,amt:+amt.toFixed(2),date:txDate,accountId:accId,accountName:accName};
     DB.tx.unshift(nt);
     const loanMsg=reconcileLoanForTx(nt);
     save();closeSheet();toast('记账成功'+(loanMsg?' · '+loanMsg:''));render();
