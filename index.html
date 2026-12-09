@@ -257,13 +257,14 @@ const MODULES=[
   {id:'settings',name:'设置',ava:3,sub:'账号云端 · 数据备份与配置'}
 ];
 const EXP_CATS=['居住','购物','餐饮','日常','学习','娱乐','交通','理财','存款','贵金属','其他支出'];
-const INC_CATS=['工资','一次性收入','补贴'];
+const INC_CATS=['工资','一次性收入','补贴','退款','其他收入'];
 const TRANSFER_CATS=['互转'];
 const CATS={
   '居住':{c:'#f0a0b8',e:'🏠'},'购物':{c:'#f7b8cf',e:'🛍️'},'餐饮':{c:'#ffc9a3',e:'🍜'},'日常':{c:'#f3b8c8',e:'🧺'},'学习':{c:'#b8a8dc',e:'📚'},
   '娱乐':{c:'#a8c8e8',e:'🎮'},'交通':{c:'#a8d8c8',e:'🚕'},'理财':{c:'#e6c07a',e:'💼'},'存款':{c:'#d0b89a',e:'🏦'},
   '贵金属':{c:'#d9a441',e:'🥇'},'其他支出':{c:'#c8b8c0',e:'✨'},'互转':{c:'#b8b4e8',e:'🔄'},
-  '工资':{c:'#8fc9a8',e:'💰'},'一次性收入':{c:'#f0b8a0',e:'🎁'},'补贴':{c:'#b8c8e8',e:'🧾'}
+  '工资':{c:'#8fc9a8',e:'💰'},'一次性收入':{c:'#f0b8a0',e:'🎁'},'补贴':{c:'#b8c8e8',e:'🧾'},
+  '退款':{c:'#a8d8c8',e:'↩️'},'其他收入':{c:'#d8c8e8',e:'✨'}
 };
 const catsOf=t=>t==='income'?INC_CATS:(t==='transfer'?TRANSFER_CATS:EXP_CATS);
 const TYPE_LABEL={expense:'支出',income:'收入',transfer:'不计收支'};
@@ -656,7 +657,7 @@ function parseNL(text){
   const dn=parseDateNL(s),clean=dn.clean;
   const m=clean.match(/(?:¥|￥)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|块钱)/i)||clean.match(/(\d+(?:\.\d{1,2})?)/);
   const amt=m?parseFloat(m[1]):0;
-  const type=/工资|收入|收到|奖金|补贴|报销|赚了|入账|发工资|发了/.test(s)?'income':'expense';
+  const type=/工资|收入|收到|奖金|补贴|报销|退款|退回|退货|赚了|入账|发工资|发了/.test(s)?'income':'expense';
   let account=null;
   if(/微信|weixin/i.test(s))account='微信';
   else if(/支付宝|alipay|花呗/i.test(s))account='支付宝';
@@ -664,6 +665,11 @@ function parseNL(text){
   else if(/现金/.test(s))account='现金';
   let cat=type==='income'?'工资':'其他支出';
   const rules=[
+    [/退款|退回|退货|返还/,'退款'],
+    [/其他收入|杂项收入/,'其他收入'],
+    [/奖金|一次性/,'一次性收入'],
+    [/补贴|报销/,'补贴'],
+    [/工资|薪水/,'工资'],
     [/打车|地铁|公交|出租|高铁|机票|交通|加油|车费/,'交通'],
     [/买东西|购物|买了|超市|衣服|淘宝|京东|拼多多|日用品/,'购物'],
     [/吃|饭|餐|火锅|奶茶|咖啡|外卖|零食|早餐|午餐|晚餐/,'餐饮'],
@@ -673,10 +679,7 @@ function parseNL(text){
     [/基金|理财|股票|投资/,'理财'],
     [/金条|黄金|贵金属/,'贵金属'],
     [/存款|存钱|储蓄/,'存款'],
-    [/日常|日用|杂货/,'日常'],
-    [/工资|薪水/,'工资'],
-    [/奖金|一次性/,'一次性收入'],
-    [/补贴|报销/,'补贴']
+    [/日常|日用|杂货/,'日常']
   ];
   for(const [re,c] of rules){if(re.test(s)){cat=c;break}}
   if(type==='income'&&!INC_CATS.includes(cat))cat='工资';
@@ -788,8 +791,10 @@ function rDetail(){
     if(!p.amt||p.amt<=0){toast('没识别到金额，请包含数字和「元/块」');return}
     let acc=inBook(DB.accounts).find(a=>p.account&&a.name.includes(p.account));
     if(!acc){acc={id:bid()+'-a'+Date.now(),bookId:bid(),name:p.account||'默认账户',type:'bank',initBalance:0};DB.accounts.push(acc)}
-    DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type:p.type,cat:p.cat,note:p.note,amt:p.amt,date:p.date,accountId:acc.id,accountName:acc.name});
-    nlLast=p;save();render();toast(`已记：${p.type==='income'?'收入':'支出'} · ${p.cat} · ${money(p.amt)}`);
+    const nt={id:bid()+'-t'+Date.now(),bookId:bid(),type:p.type,cat:p.cat,note:p.note,amt:p.amt,date:p.date,accountId:acc.id,accountName:acc.name};
+    DB.tx.unshift(nt);
+    const loanMsg=reconcileLoanForTx(nt);
+    nlLast=p;save();render();toast(`已记：${p.type==='income'?'收入':'支出'} · ${p.cat} · ${money(p.amt)}${loanMsg?' · '+loanMsg:''}`);
   };
   const ocrStatus=$('ocrStatus'),nlFile=$('nlFile');
   $('nlCam').onclick=()=>nlFile.click();
@@ -908,7 +913,8 @@ function editTxDialog(id){
     t.note=note;
     t.fromId='';t.fromName='';t.toId='';t.toName='';
     if(accId!=='__keep'){t.accountId=accId;t.accountName=accName}
-    save();closeSheet();render();toast('明细已修改');
+    const loanMsg=reconcileLoanForTx(t);
+    save();closeSheet();render();toast('明细已修改'+(loanMsg?' · '+loanMsg:''));
   };
 }
 function rStats(){
@@ -1136,6 +1142,63 @@ function addLoanDialog(){
     DB.loans.push({id:bid()+'-l'+Date.now(),bookId:bid(),type:$('loType').value,person,amt:+amt.toFixed(2),note:$('loNote').value||'借贷',date:dstr(new Date()),settled:false});
     save();closeSheet();render();toast('借贷已记录');
   };
+}
+/* ========== 明细 → 借贷 自动联动 ========== */
+const LOAN_BORROW_RE=/借给|借出|借入|借了|借钱|借款|向.{0,6}借|跟.{0,6}借|找.{0,6}借|欠钱|欠款|欠/;
+const LOAN_REPAY_RE=/还钱|还款|归还|还了|还账|还债|偿还|还给/;
+/* 从备注中提取借贷对象（人名）：去掉括号说明、金额、日期、动作词后取连续中文 */
+function loanPersonFromNote(note){
+  let s=String(note||'');
+  s=s.replace(/[（(][^）)]*[）)]/g,' ');
+  s=s.replace(/[¥￥]?\d+(?:\.\d+)?\s*(?:元|块|块钱)?/g,' ');
+  s=s.replace(/\d{4}年|\d{1,2}月\d{1,2}[日号]?|昨天|前天|今天/g,' ');
+  s=s.replace(/(收到|转账|还款|还钱|归还|还了|偿还|还账|还债|还给|借钱|借给|借出|借入|借了|借款|欠款|欠钱|向|跟|找|给|欠|还|借|支付|微信|支付宝|银行卡?|现金|了|的|元|块|钱)/g,' ');
+  s=s.replace(/[\s,，。·|｜:：;；]/g,' ').trim();
+  const parts=s.split(/\s+/).filter(x=>/[\u4e00-\u9fa5]/.test(x)&&x.length>=2);
+  return parts[0]?parts[0].slice(0,6):'';
+}
+/* 判断明细的借贷意图：{act:'add'|'settle', kind:'lend'|'owe', person} */
+function loanIntentFromTx(t){
+  const note=String(t.note||'');
+  const person=loanPersonFromNote(note);
+  if(!person)return null;
+  const isRepay=LOAN_REPAY_RE.test(note),isBorrow=LOAN_BORROW_RE.test(note);
+  if(!isRepay&&!isBorrow)return null;
+  const income=t.type==='income';
+  if(isRepay){
+    const toMe=/收到|收回|还给我|还我/.test(note);
+    return {act:'settle',kind:(income||toMe)?'lend':'owe',person};
+  }
+  const toMe=/向|跟|找|欠|借入/.test(note);
+  const toOther=/借给|借出|借了/.test(note)&&!toMe;
+  const kind=toMe?'owe':(toOther?'lend':(income?'owe':'lend'));
+  return {act:'add',kind,person};
+}
+/* 结清/新增的具体执行；srcTx / settledByTx 保证编辑时幂等 */
+function syncLoanFromTx(t){
+  const it=loanIntentFromTx(t);
+  if(!it)return null;
+  const loans=inBook(DB.loans);
+  if(it.act==='add'){
+    if(loans.some(l=>l.srcTx===t.id))return null;
+    DB.loans.push({id:bid()+'-l'+Date.now()+'-'+Math.random().toString(36).slice(2,5),
+      bookId:bid(),type:it.kind,person:it.person,amt:+Number(t.amt||0).toFixed(2),
+      note:t.note,date:t.date||dstr(new Date()),settled:false,srcTx:t.id});
+    return '已自动记'+(it.kind==='lend'?'借出':'欠人')+'·'+it.person;
+  }
+  if(loans.some(l=>l.settledByTx===t.id))return null;
+  const cand=loans.filter(l=>!l.settled&&l.type===it.kind&&l.person===it.person)
+                  .sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];
+  if(!cand)return null;
+  cand.settled=true;cand.amt=0;cand.settledByTx=t.id;
+  return '已自动结清'+it.person+'的'+(it.kind==='lend'?'借出':'欠人');
+}
+/* 明细新增/编辑后调用：先撤销该明细此前生成的未结清借贷，再重新联动 */
+function reconcileLoanForTx(t){
+  if(!t||t.type==='transfer')return null;
+  const loans=inBook(DB.loans);
+  loans.filter(l=>l.srcTx===t.id&&!l.settled).forEach(l=>{const i=loans.indexOf(l);if(i>=0)loans.splice(i,1)});
+  return syncLoanFromTx(t);
 }
 function rGoal(){
   const gs=inBook(DB.goals);
@@ -1629,7 +1692,7 @@ function billImportDialog(){
     if(!billPreview.length){toast('没有可导入的明细');return}
     const existing=new Set();
     inBook(DB.tx).forEach(t=>billDupKeys(t).forEach(k=>existing.add(k)));
-    let added=0,trAdded=0;
+    let added=0,trAdded=0,loanAdded=0,loanSettled=0;
     billPreview.forEach(d=>{
       const keys=billDupKeys(d);
       if(keys.length&&keys.some(k=>existing.has(k)))return;
@@ -1640,10 +1703,13 @@ function billImportDialog(){
         added++;trAdded++;return;
       }
       let acc=ensureImportAcc(d.account||'默认账户');
-      DB.tx.unshift({id:bid()+'-t'+Date.now()+'-'+added,bookId:bid(),type:d.type,cat:d.cat,note:d.note,amt:d.amt,date:d.date,accountId:acc?acc.id:'',accountName:acc?acc.name:'',tradeNo:String(d.tradeNo||'')});
+      const nt={id:bid()+'-t'+Date.now()+'-'+added,bookId:bid(),type:d.type,cat:d.cat,note:d.note,amt:d.amt,date:d.date,accountId:acc?acc.id:'',accountName:acc?acc.name:'',tradeNo:String(d.tradeNo||'')};
+      DB.tx.unshift(nt);
+      const it=loanIntentFromTx(nt);
+      if(it){const res=reconcileLoanForTx(nt);if(res){if(it.act==='add')loanAdded++;else loanSettled++}}
       added++;
     });
-    save();closeSheet();go('detail');toast(`✓ 已导入 ${added} 笔明细${trAdded?`（含 ${trAdded} 笔互转）`:''}${billPreview.length-added?'（跳过 '+(billPreview.length-added)+' 笔重复）':''}`);
+    save();closeSheet();go('detail');toast(`✓ 已导入 ${added} 笔明细${trAdded?`（含 ${trAdded} 笔互转）`:''}${loanAdded||loanSettled?`（借贷 +${loanAdded} / 结清 ${loanSettled}）`:''}${billPreview.length-added?'（跳过 '+(billPreview.length-added)+' 笔重复）':''}`);
   };
 }
 function delBook(id){
@@ -1774,8 +1840,10 @@ $('fab').onclick=()=>{
     let accId=$('adAcc').value,accName='';
     if(accId==='__new__'){const nm=$('adNewAcc').value.trim();if(!nm){toast('请输入新账户名称');return}const na={id:bid()+'-a'+Date.now(),bookId:bid(),name:nm,type:'bank',initBalance:0};DB.accounts.push(na);accId=na.id;accName=nm}
     else{accName=accLabel(accId)}
-    DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type,cat,note,amt:+amt.toFixed(2),date:dstr(new Date()),accountId:accId,accountName:accName});
-    save();closeSheet();toast('记账成功');render();
+    const nt={id:bid()+'-t'+Date.now(),bookId:bid(),type,cat,note,amt:+amt.toFixed(2),date:dstr(new Date()),accountId:accId,accountName:accName};
+    DB.tx.unshift(nt);
+    const loanMsg=reconcileLoanForTx(nt);
+    save();closeSheet();toast('记账成功'+(loanMsg?' · '+loanMsg:''));render();
   };
 };
 
