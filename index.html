@@ -483,17 +483,40 @@ const HOLD_CATS=['理财','贵金属','存款'];
 function holdNameFromNote(note,cat){
   let v=String(note||'').trim();
   if(!v||v===cat)return '';
-  v=v.replace(/^(?:买入|买|购入|申购|卖出|卖|赎回|转入|转出|定投|加仓|减仓|存入|取出|支付|消费)\s*/,'');
-  v=v.replace(/[¥￥]?\d+(?:\.\d+)?\s*(?:元|块|克|份|股|张)?/g,' ');
+  v=v.replace(/^(?:购买数量|赎回数量|提取数量|数量|金额|买入|购入|申购|定投|加仓|存入|赎回|卖出|提取|取出|减仓|转出|支付|消费|买|卖)[:\s]*/,'');
+  v=v.replace(/(?:购买数量|赎回数量|提取数量|数量|金额)[^\d]{0,4}\d+(?:\.\d+)?\s*(?:克|份|股|张|个|元|块)?/g,' ');
+  v=v.replace(/[¥￥]?\d+(?:\.\d+)?\s*(?:元|块|克|份|股|张|个)?/g,' ');
   v=v.replace(/[\s,，。·|｜:：;；()（）]/g,' ').trim();
   const parts=v.split(/\s+/).filter(x=>x.length>1&&!/^\d+$/.test(x));
   const name=(parts[0]||'').slice(0,12);
   return (!name||name===cat)?'':name;
 }
-function holdQtyFromNote(note){
-  const m=String(note||'').match(/(\d+(?:\.\d+)?)\s*(克|份|股|张)/);
-  return m?+m[1]:0;
+/* 从备注解析买卖方向与数量：
+   方向：买入/购买/申购/定投/加仓/存入 → +1；赎回/卖出/提取/取出/减仓 → −1；都没有则用明细类型兜底
+   数量：优先显式字段（购买数量/赎回数量/提取数量/数量），其次「数字+克/份/股/张」 */
+/* 找到备注中最后一个动作词（买入类/卖出类），同位置时卖出优先 */
+function noteLastAction(s){
+  const buy=/(购买|买入|购入|申购|定投|加仓|存入|买)/g,sell=/(赎回|卖出|提取|取出|减仓|卖)/g;
+  let best=null,m;
+  while((m=buy.exec(s))!==null)best={i:m.index,len:m[0].length,act:1};
+  while((m=sell.exec(s))!==null){if(!best||m.index>=best.i)best={i:m.index,len:m[0].length,act:-1}}
+  return best;
 }
+function parseHoldNote(note){
+  const s=String(note||''),a=noteLastAction(s);
+  const action=a?a.act:0;
+  // 数量优先取最终动作词之后的字段，避免「赎回5克后又买入2克」取错数量
+  const scope=a?s.slice(a.i+a.len):s;
+  let qty=0,m;
+  const qtyField=/(?:购买数量|赎回数量|提取数量|数量)[^\d]{0,4}(\d+(?:\.\d+)?)/;
+  const qtyUnit=/(\d+(?:\.\d+)?)\s*(克|份|股|张)/;
+  if((m=scope.match(qtyField)))qty=+m[1];
+  else if((m=scope.match(qtyUnit)))qty=+m[1];
+  else if((m=s.match(qtyField)))qty=+m[1];
+  else if((m=s.match(qtyUnit)))qty=+m[1];
+  return {action,qty};
+}
+function holdQtyFromNote(note){return parseHoldNote(note).qty}
 function holdMatchTx(p,t){
   const note=String(t.note||''),kw=String(p.matchNote||'').trim();
   if(kw&&(note.includes(kw)||kw.includes(note)&&note.length>=2))return true;
@@ -530,9 +553,10 @@ function holdingVals(){
     let amt=0,qty=0;
     tx.forEach(t=>{
       if(used.has(t.id)||!holdMatchTx(p,t))return;
-      const sign=t.type==='expense'?1:-1;
+      const info=parseHoldNote(t.note);
+      const sign=info.action!==0?info.action:(t.type==='expense'?1:-1);
       amt+=sign*Number(t.amt||0);
-      const q=holdQtyFromNote(t.note);if(q)qty+=sign*q;
+      if(info.qty)qty+=sign*info.qty;
       used.add(t.id);
     });
     return {amt:+amt.toFixed(2),qty:+qty.toFixed(2)};
@@ -540,10 +564,11 @@ function holdingVals(){
   let flowGold=0,flowGoldQty=0,flowFund=0;
   tx.forEach(t=>{
     if(used.has(t.id))return;
-    const sign=t.type==='expense'?1:-1,q=holdQtyFromNote(t.note);
+    const info=parseHoldNote(t.note);
+    const sign=info.action!==0?info.action:(t.type==='expense'?1:-1);
     if(t.cat==='贵金属'){
       flowGold+=sign*Number(t.amt||0);
-      if(q)flowGoldQty+=sign*q;
+      if(info.qty)flowGoldQty+=sign*info.qty;
       used.add(t.id);
     }else if(t.cat==='理财'){
       flowFund+=sign*Number(t.amt||0);
@@ -1008,7 +1033,7 @@ function rFinance(){
     </div><button class="mini-btn danger" data-delprod="${i}">删除</button><div class="src">手动 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细 ${money(Math.abs(f.amt))}${p.matchNote?'（备注「'+p.matchNote+'」）':(p.matchCat?'（分类「'+p.matchCat+'」）':'（未绑定明细）')}</div></div>`;
   });
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
-    <div class="card"><h3>持仓怎么算</h3><div class="hint">每一项持仓 = 手动填写的基数 + 明细自动统计。记一笔支出视为买入（数量、金额增加），收入视为卖出（减少）；可按备注关键词或分类绑定明细。明细中出现尚未建立持仓的名称时，会自动新增一项；能匹配到持仓的明细优先归集到该项，未匹配的分类金额归入「贵金属 / 理财」主项。点数量或金额可手动修改、调整绑定。</div></div>`);
+    <div class="card"><h3>持仓怎么算</h3><div class="hint">每一项持仓 = 手动填写的基数 + 明细自动统计。<b>持仓金额 = 购买金额 − 赎回金额，持仓数量 = 购买数量 − 赎回数量 / 提取数量</b>。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入」算买入（增加），「赎回/卖出/提取/取出/减仓」算卖出（减少）；数量取备注里的<b>购买数量 / 赎回数量 / 提取数量</b>字段（也支持「数字+克/份/股/张」写法）。备注没写动作词时，才按明细类型兜底（支出=买入，收入=卖出）。明细变更后自动实时更新；点数量或金额可手动修改、调整绑定。</div></div>`);
   $('content').querySelectorAll('[data-renmain]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.renmain,def=k==='gold'?'🥇 贵金属':'💼 理财';
     inlineRename(el,mainName(k,def),v=>{h.base.names=h.base.names||{};h.base.names[k]=v;save();render();toast('名称已修改')});
@@ -1044,7 +1069,7 @@ function productDialog(i,allCats){
     <div class="field"><label>手动持仓金额</label><input id="pdAmt" class="big-num" type="number" step="0.01" value="${p?(p.baseAmt||0):0}"></div>
     <div class="field"><label>自动匹配 · 明细备注关键词</label><input id="pdNote" value="${p?escHtml(p.matchNote||''):''}" placeholder="留空则按分类匹配；例如：基金定投"></div>
     <div class="field"><label>自动匹配 · 明细分类</label><select id="pdCat"><option value="">不按分类匹配</option>${allCats.map(c=>`<option ${p&&p.matchCat===c?'selected':''}>${c}</option>`).join('')}</select></div>
-    <div class="hint" style="margin-bottom:10px">当前自动统计：数量 ${f.qty>=0?'+':''}${f.qty}，金额 ${f.amt>=0?'+':''}${money(f.amt)}（支出为买入，收入为卖出）。${p?'':'填写名称并保存后即可手动修改；若留空关键词，会按选择的分类自动统计。'}</div>
+    <div class="hint" style="margin-bottom:10px">当前自动统计：数量 ${f.qty>=0?'+':''}${f.qty}，金额 ${f.amt>=0?'+':''}${money(f.amt)}（备注写「买入/购买/赎回/提取」等动作词时以备注为准，未写则支出为买入、收入为卖出）。${p?'':'填写名称并保存后即可手动修改；若留空关键词，会按选择的分类自动统计。'}</div>
     <div class="btn-row"><button class="btn add" id="pdOk">保存</button><button class="btn" onclick="closeSheet()">取消</button></div>
     <button class="close" onclick="closeSheet()">✕</button>`);
   $('pdOk').onclick=()=>{
