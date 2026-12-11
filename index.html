@@ -281,6 +281,8 @@ input,select,textarea{outline:none}
 /* ===== 理财：累计收益 / 收益率 ===== */
 .hold-profit{display:flex;align-items:center;gap:10px;margin-top:9px;padding-top:8px;border-top:1px dashed rgba(232,190,220,.8);font-size:10.5px;color:var(--muted);flex-wrap:wrap}
 .hold-profit b{font-size:12.5px;font-weight:800;color:var(--ink)}
+.hold-profit .hp-val{cursor:pointer;border-bottom-color:rgba(255,125,171,.5)}
+.hold-profit .hp-val:hover{opacity:.78}
 .hold-profit .up{color:var(--red)} .hold-profit .down{color:var(--green)}
 .hold-profit .hp-rate{margin-left:auto;font-weight:800;font-size:11.5px;color:var(--ink)}
 .fin-sum{display:flex;gap:9px;margin-bottom:12px}
@@ -682,6 +684,8 @@ function autoDiscoverHoldings(h,tx){
     const nm=holdNameFromNote(t.note,t.cat);
     if(!nm||['贵金属','理财','存款'].includes(nm))return;
     if((h.ignoreAuto||[]).includes(nm))return;
+    // 该分类已被手动持仓显式兜底时不重复发现，避免「存定期」这类近义产品把分类内明细抢走
+    if(ps.some(p=>!p.auto&&String(p.matchCat||'').trim()===t.cat))return;
     if(ps.some(p=>p.name===nm||p.matchNote===nm||(p.matchNote&&(nm.includes(p.matchNote)||p.matchNote.includes(nm)))||(p.name&&(nm.includes(p.name)||p.name.includes(nm)))))return;
     ps.push({id:'p'+Date.now()+Math.random().toString(36).slice(2,5),name:nm,baseQty:0,baseAmt:0,qty:0,amt:0,matchNote:nm,matchCat:t.cat,auto:true});
     changed=true;
@@ -705,6 +709,40 @@ function holdSign(t){
   const info=parseHoldNote(t.note);
   return info.action!==0?info.action:(t.type==='income'?-1:1);
 }
+/* 收益明细：只计收益，不参与「购买/赎回」金额计算，否则收益到账会把持仓本金冲减掉。
+   认定口径：分类为「理财收益」；或备注含收益类词（收益/利息/分红/派息/红利/结息/盈利/回报）且没有买卖动作词。 */
+const PROFIT_RE=/收益|利息|分红|派息|红利|结息|盈利|回报|理财赚|赚了/;
+function isProfitTx(t){
+  if(!t)return false;
+  if(t.cat==='理财收益')return true;
+  if(t.type==='expense')return false;                 // 支出不可能是收益
+  if(t.type!=='income'&&t.type!=='internal'&&t.type!=='transfer')return false;
+  const note=String(t.note||'');
+  if(!PROFIT_RE.test(note))return false;
+  return !noteLastAction(note);                       // 写了买入/赎回动作词的不算收益
+}
+/* 收益归属：产品优先（备注命中产品名/关键词）→ 贵金属关键词 → 理财主项。
+   与持仓金额归属共用同一套匹配，保证「收益率」的分母和分子口径一致。 */
+function assignProfits(){
+  const h=holdBag(),products=h.products||[];
+  const tx=inBook(DB.tx).filter(isProfitTx).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const out={gold:[],fund:[],products:products.map(()=>[])};
+  const used=new Set();
+  products.forEach((p,pi)=>{
+    tx.forEach(t=>{
+      if(used.has(t.id)||!holdMatchTx(p,t,products))return;
+      out.products[pi].push(t);used.add(t.id);
+    });
+  });
+  tx.forEach(t=>{
+    if(used.has(t.id))return;
+    if(/黄金|金条|贵金属|积存金|金价|金币|金饰/.test(String(t.note||'')))out.gold.push(t);
+    else out.fund.push(t);
+    used.add(t.id);
+  });
+  return out;
+}
+const sumAmt=list=>+((list||[]).reduce((s,t)=>s+Number(t.amt||0),0)).toFixed(2);
 function holdingVals(){
   const h=holdBag();
   (h.products||[]).forEach(p=>{
@@ -714,13 +752,13 @@ function holdingVals(){
     if(!('matchCat' in p))p.matchCat='';
   });
   const tx=holdRelevantTx();
-  autoDiscoverHoldings(h,tx.filter(t=>t.type!=='transfer'));
+  autoDiscoverHoldings(h,tx.filter(t=>t.type!=='transfer'&&!isProfitTx(t)));
   const used=new Set();
   const products=h.products||[];
   const pFlows=products.map(p=>{
     let amt=0,qty=0,buy=0,sell=0;
     tx.forEach(t=>{
-      if(t.type==='income'&&t.cat==='理财收益')return;  // 理财收益只计收益，不冲减持仓本金
+      if(isProfitTx(t))return;                        // 收益只计收益，不冲减持仓本金
       if(used.has(t.id)||!holdMatchTx(p,t,products))return;
       const info=parseHoldNote(t.note);
       const sign=holdSign(t);
@@ -733,7 +771,7 @@ function holdingVals(){
   });
   let flowGold=0,flowGoldQty=0,flowFund=0,buyGold=0,sellGold=0,buyFund=0,sellFund=0;
   tx.forEach(t=>{
-    if(used.has(t.id))return;
+    if(used.has(t.id)||isProfitTx(t))return;
     const info=parseHoldNote(t.note);
     const sign=holdSign(t);
     const v=Number(t.amt||0);
@@ -749,19 +787,10 @@ function holdingVals(){
     }
   });
   const baseGold=+(Number(h.goldAmt||0)).toFixed(2),baseFund=+(Number(h.fundAmt||0)).toFixed(2);
-  /* 累计理财收益：分类为「理财收益」的收入合计，按备注/分类归属到具体持仓；
-     收益率 = 累计收益 ÷（初始持仓金额 + 买入金额） */
-  const profitTx=tx.filter(t=>t.type==='income'&&t.cat==='理财收益');
-  const productProfits=products.map(()=>0);
-  let profitGold=0,profitFund=0;
-  profitTx.forEach(t=>{
-    const v=Number(t.amt||0);
-    let hit=-1;
-    products.forEach((p,i)=>{if(hit<0&&holdMatchTx(p,t,products))hit=i});
-    if(hit>=0){productProfits[hit]+=v;return}
-    if(/黄金|金条|贵金属|积存金|金价|金币|金饰/.test(String(t.note||'')))profitGold+=v;
-    else profitFund+=v;
-  });
+  /* 累计收益：该持仓对应的收益明细合计；收益率 = 累计收益 ÷（初始持仓金额 + 买入金额） */
+  const pa=assignProfits();
+  const productProfits=pa.products.map(list=>sumAmt(list));
+  const profitGold=sumAmt(pa.gold),profitFund=sumAmt(pa.fund);
   const r2=n=>+n.toFixed(2);
   return {
     qty:+(Number(h.goldQty||0)+flowGoldQty).toFixed(2),
@@ -925,10 +954,11 @@ function accountDrillTx(a){
     return t.accountId===a.id;
   }).slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
 }
-/* 持仓明细：分配顺序与 holdingVals 保持一致（产品先匹配，主项吃剩余），避免重复或漏算 */
+/* 持仓明细：分配顺序与 holdingVals 保持一致（产品先匹配，主项吃剩余），避免重复或漏算。
+   收益明细不在此列（单独走「收益明细」下钻），否则收益会被误标成「卖出」并冲减持仓。 */
 function holdingDrillTx(kind,idx){
   const h=holdBag();
-  const tx=holdRelevantTx();
+  const tx=holdRelevantTx().filter(t=>!isProfitTx(t));
   const used=new Set(),products=h.products||[];
   const assigns={gold:[],fund:[],products:products.map(()=>[])};
   products.forEach((p,pi)=>{
@@ -945,6 +975,13 @@ function holdingDrillTx(kind,idx){
   if(kind==='gold')return assigns.gold;
   if(kind==='fund')return assigns.fund;
   return assigns.products[idx]||[];
+}
+/* 某个持仓的收益明细（累计收益下钻用），归属口径与 holdingVals 完全一致 */
+function holdingProfitTx(kind,idx){
+  const a=assignProfits();
+  if(kind==='gold')return a.gold;
+  if(kind==='fund')return a.fund;
+  return a.products[idx]||[];
 }
 /* 买卖方向与当前持仓金额计算同源 */
 function holdTxSign(t){return holdSign(t)}
@@ -963,6 +1000,30 @@ function rDrill(){
     const into=list.filter(t=>isDual(t.type)&&t.toId===a.id).reduce((s,t)=>s+Number(t.amt||0),0);
     stats=[['期初金额',money(a.initBalance),''],['收入合计',money(inc),'p'],['支出合计',money(exp),'r'],['互转/划转 转出/转入',money(out)+' / '+money(into),''],['当前金额',money(acctCurrent(a)),'p']];
     note=`期初 ${money(a.initBalance)} + 收入 ${money(inc)} − 支出 ${money(exp)} − 划转转出 ${money(out)} + 划转转入 ${money(into)} = 当前 ${money(acctCurrent(a))}`;
+  }else if(drill.kind==='profit'){
+    const h=holdBag(),v=holdingVals(),w=drill.which;
+    let nm,baseAmt,buyAmt;
+    if(w==='product'){
+      const p=(h.products||[])[drill.idx];
+      if(!p){drill=null;return render()}
+      nm=p.name;baseAmt=+(p.baseAmt||0).toFixed(2);
+      buyAmt=+Number((v.productFlows[drill.idx]||{}).buy||0).toFixed(2);
+    }else if(w==='gold'){
+      nm=((v.base.names||{}).gold)||'🥇 贵金属';baseAmt=v.baseGold;buyAmt=v.buyGold;
+    }else{
+      nm=((v.base.names||{}).fund)||'💼 理财';baseAmt=v.baseFund;buyAmt=v.buyFund;
+    }
+    list=holdingProfitTx(w==='product'?drill.idx:w,drill.idx);
+    const total=sumAmt(list),cnt=list.length;
+    const den=baseAmt+buyAmt,rate=den>0?total/den*100:null;
+    const d1=list.length?String(list[list.length-1].date||''):'',d2=list.length?String(list[0].date||''):'';
+    const span=!list.length?'—':(d1===d2?d1:d1+' ~ '+d2);
+    title=nm+' · 收益明细统计';
+    stats=[['收益笔数',cnt+' 笔',''],['累计收益',money(total),total>0?'r':(total<0?'g':'')],
+      ['收益率',rate===null?'—':(total>=0?'+':'')+rate.toFixed(2)+'%',total>0?'r':(total<0?'g':'')],
+      ['收益归属',nm,''],['收益区间',span,'']];
+    tagFn=t=>`<span class="nl-tag" style="margin-left:6px">收益</span>`;
+    note=`累计收益 = 该持仓对应的收益明细合计 ${money(total)}（${cnt} 笔）；收益率 = ${money(total)} ÷（初始 ${money(baseAmt)} + 买入 ${money(buyAmt)}）= ${rate===null?'—':(total>=0?'+':'')+rate.toFixed(2)+'%'}。收益明细不计入买入/卖出，不冲减持仓本金。`;
   }else{
     const h=holdBag(),w=drill.which,v=holdingVals();
     let cur,initDesc,baseAmt;
@@ -1281,17 +1342,17 @@ function rFinance(){
   const mainName=(key,def)=>(h.base.names&&h.base.names[key])||def;
   // 图片布局：左列上=名称 / 下=初始持仓金额；右列上=持仓数量 / 下=当前持仓金额
   // 累计收益 = 累计「理财收益」收入；收益率 = 累计收益 ÷（初始持仓金额 + 买入金额）
-  const profitHTML=(p,base,buy)=>{
+  const profitHTML=(p,base,buy,drillAttr)=>{
     const den=+(base||0)+ +(buy||0);
     const rr=den>0?p/den*100:null;
-    return `<div class="hold-profit"><span>累计收益</span><b class="${p>0?'up':(p<0?'down':'')}">${p>0?'+':''}${money(p)}</b><span class="hp-rate ${p>0?'up':(p<0?'down':'')}">收益率 ${rr===null?'—':(p>=0?'+':'')+rr.toFixed(2)+'%'}</span></div>`;
+    return `<div class="hold-profit"><span>累计收益</span><b class="hp-val drill-link ${p>0?'up':(p<0?'down':'')}" ${drillAttr||''} title="点击查看该持仓的收益明细统计">${p>0?'+':''}${money(p)}</b><span class="hp-rate ${p>0?'up':(p<0?'down':'')}">收益率 ${rr===null?'—':(p>=0?'+':'')+rr.toFixed(2)+'%'}</span></div>`;
   };
-  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src,drillAttr,profit,base,buy)=>`<div class="hold-card"><div class="hold-grid">
+  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src,drillAttr,profit,base,buy,profitDrill)=>`<div class="hold-card"><div class="hold-grid">
     <div class="hg-cell"><div class="hg-name">${nameHtml}</div></div>
     <div class="hg-cell r"><span class="hg-l">持仓数量</span>${qtyHtml}</div>
     <div class="hg-cell"><span class="hg-l">初始持仓金额</span>${initHtml}</div>
     <div class="hg-cell r"><span class="hg-l">当前持仓金额</span><span class="hg-v drill-link" ${drillAttr||''} title="点击查看该持仓全部统计明细">${money(curAmt)}</span></div>
-  </div>${profitHTML(profit||0,base,buy)}${src?`<div class="src">${src}</div>`:''}<div class="hold-foot">${delHtml}</div></div>`;
+  </div>${profitHTML(profit||0,base,buy,profitDrill)}${src?`<div class="src">${src}</div>`:''}<div class="hold-foot">${delHtml}</div></div>`;
   const nameMain=(k,def)=>`<span class="inline-name" data-renmain="${k}" title="点击修改名称">${mainName(k,def)}</span>`;
   let rows='';
   let sumBase=0,sumBuy=0,sumProfit=0;
@@ -1302,14 +1363,14 @@ function rFinance(){
     `<span class="inline-num" data-eqty="goldQty" title="点击修改">${h.base.goldQty}</span>`,
     h.gold,
     `<button class="mini-btn danger" data-delhold="gold">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"',h.profitGold,h.baseGold,h.buyGold);sumBase+=h.baseGold;sumBuy+=h.buyGold;sumProfit+=h.profitGold}
+    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"',h.profitGold,h.baseGold,h.buyGold,'data-drillprofit="gold"');sumBase+=h.baseGold;sumBuy+=h.buyGold;sumProfit+=h.profitGold}
   if(!hidden.includes('fund')){rows+=card(
     nameMain('fund','💼 理财'),
     `<span class="inline-num" data-einit="fundAmt" title="点击修改">${money(h.baseFund)}</span>`,
     `<span class="inline-num" data-eqty="fundQty" title="点击修改">${h.base.fundQty}</span>`,
     h.fund,
     `<button class="mini-btn danger" data-delhold="fund">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"',h.profitFund,h.baseFund,h.buyFund);sumBase+=h.baseFund;sumBuy+=h.buyFund;sumProfit+=h.profitFund}
+    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"',h.profitFund,h.baseFund,h.buyFund,'data-drillprofit="fund"');sumBase+=h.baseFund;sumBuy+=h.buyFund;sumProfit+=h.profitFund}
   const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS,...INTERNAL_CATS];
   (h.products||[]).forEach((p,i)=>{
     const f=h.productFlows[i]||{amt:0,qty:0,buy:0,sell:0};
@@ -1319,7 +1380,7 @@ function rFinance(){
       `<span class="inline-num" data-pqty="${i}" title="点击修改">${p.baseQty||0}</span>`,
       +(+(p.baseAmt||0)+f.amt).toFixed(2),
       `<button class="mini-btn danger" data-delprod="${i}">删除</button>`,
-      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`,h.productProfits[i]||0,p.baseAmt||0,f.buy||0);
+      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`,h.productProfits[i]||0,p.baseAmt||0,f.buy||0,`data-drillprofit="prod" data-drillidx="${i}"`);
     sumBase+=Number(p.baseAmt||0);sumBuy+=Number(f.buy||0);sumProfit+=Number(h.productProfits[i]||0);
   });
   const sumDen=sumBase+sumBuy,sumRate=sumDen>0?sumProfit/sumDen*100:null;
@@ -1328,7 +1389,7 @@ function rFinance(){
     <div><span class="k">总收益率</span><b class="${sumProfit>0?'up':(sumProfit<0?'down':'')}">${sumRate===null?'—':(sumProfit>=0?'+':'')+sumRate.toFixed(2)+'%'}</b></div>
   </div>`:'';
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${sumHTML}${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
-    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入/转入/充值/投入」算买入（增加），「赎回/卖出/提取/取出/转出/提现/减仓」算卖出（减少）。备注没写动作词时按明细类型兜底（支出或互转=买入，收入=卖出）。小荷包等内部转入即使记成「不计收支」的互转，只要备注写了动作词或含持仓关键词，也会统计进来。<br><b>累计收益</b> = 分类为「理财收益」的收入合计（记一笔选收入 → 分类「理财收益」，备注写持仓名即可归属到对应持仓）；<b>收益率 = 累计收益 ÷（初始持仓金额 + 买入金额）</b>。明细变更后自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
+    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额（含提现、取出、转出）</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入/转入/充值/投入」算买入（增加），「赎回/卖出/提取/取出/转出/提现/减仓」算卖出（减少）。备注没写动作词时按明细类型兜底（支出或互转=买入，收入=卖出）。小荷包等内部转入即使记成「不计收支」的互转，只要备注写了动作词或含持仓关键词，也会统计进来。<br><b>累计收益</b> = 该持仓对应的收益明细金额合计（记一笔选收入 → 分类「理财收益」，或备注写「收益/利息/分红/派息/红利/结息」，备注含持仓名即可归属到对应持仓）；收益不计入买入或卖出，<b>不冲减持仓本金</b>。<b>收益率 = 累计收益 ÷（初始持仓金额 + 买入金额）</b>。<b>点累计收益可下钻查看该持仓的收益明细统计</b>。明细变更后自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
   $('content').querySelectorAll('[data-renmain]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.renmain,def=k==='gold'?'🥇 贵金属':'💼 理财';
     inlineRename(el,mainName(k,def),v=>{h.base.names=h.base.names||{};h.base.names[k]=v;save();render();toast('名称已修改')});
@@ -1340,6 +1401,13 @@ function rFinance(){
   $('content').querySelectorAll('[data-drillhold]').forEach(el=>el.onclick=()=>{
     const w=el.dataset.drillhold;
     drill={kind:'holding',which:w==='prod'?'product':w,idx:w==='prod'?+el.dataset.drillidx:-1};
+    render();window.scrollTo({top:0,behavior:'smooth'});
+  });
+  /* 累计收益下钻：查看该持仓的收益明细统计 */
+  $('content').querySelectorAll('[data-drillprofit]').forEach(el=>el.onclick=(e)=>{
+    e.stopPropagation();
+    const w=el.dataset.drillprofit;
+    drill={kind:'profit',which:w==='prod'?'product':w,idx:w==='prod'?+el.dataset.drillidx:-1};
     render();window.scrollTo({top:0,behavior:'smooth'});
   });
   const labels={goldAmt:'贵金属初始持仓金额',fundAmt:'理财初始持仓金额',goldQty:'贵金属持仓数量',fundQty:'理财持仓数量'};
