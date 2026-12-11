@@ -197,6 +197,12 @@ input,select,textarea{outline:none}
 .field input.big-num::-webkit-outer-spin-button,.field input.big-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .inline-edit{font-size:inherit;font-weight:800;color:var(--ink);border:1px solid var(--pri3);border-radius:8px;padding:3px 8px;background:#fff;width:100%;max-width:180px}
 .inline-name{cursor:pointer;border-bottom:1px dashed var(--pri3)}
+/* 可点击下钻查看统计明细的金额 */
+.drill-link{cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;transition:opacity .15s}
+.drill-link:active{opacity:.55}
+.drill-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.drill-bar button{flex:none}
+.drill-bar .dt{font-size:14px;font-weight:800;color:var(--ink)}
 
 /* 弹窗 */
 .mask{position:fixed;inset:0;background:rgba(106,74,92,.35);backdrop-filter:blur(3px);z-index:200;display:none;align-items:flex-end;justify-content:center}
@@ -461,6 +467,8 @@ async function cloudAutoSync(){
 
 /* ========== 导航 ========== */
 let curModule='overview';
+/* 下钻明细：{kind:'account',id} 或 {kind:'holding',which:'gold'|'fund'|'product',idx} */
+let drill=null;
 function renderNav(){
   $('sideNav').innerHTML=MODULES.filter(m=>m.id!=='ai').map(m=>`<a class="${m.id===curModule?'active':''}" data-id="${m.id}" title="${m.name}">${m.name}</a>`).join('');
   $('sideNav').querySelectorAll('a').forEach(a=>a.onclick=()=>go(a.dataset.id));
@@ -471,7 +479,7 @@ function updateSideAccount(){
   const el=$('sideAccount');if(!el)return;
   el.innerHTML=loggedIn()?`👤 <span class="u">${CLOUD.user.email||'已登录'}</span><br>点击管理账号`:'👤 点击头像<br>登录 / 注册';
 }
-function go(id){curModule=id;renderNav();render();window.scrollTo({top:0,behavior:'smooth'})}
+function go(id){curModule=id;drill=null;renderNav();render();window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ========== Banner ========== */
 function banner(mod){
@@ -908,7 +916,7 @@ async function recognizeImage(file,onProgress){
 }
 let nlLast=null;
 /* 单条明细的渲染（含「不计收支 · 互转」） */
-function txRowHTML(t){
+function txRowHTML(t,extraTag){
   const isT=t.type==='transfer';
   const ico=isT?'🔄':(CATS[t.cat]||CATS['其他支出']).e;
   let sub;
@@ -921,7 +929,94 @@ function txRowHTML(t){
   const amtHTML=isT
     ?`<div class="amt transfer" title="不计入收支">⇄${money(t.amt)}</div>`
     :`<div class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'−'}${money(t.amt)}</div>`;
-  return `<div class="row edit-row" data-edit="${t.id}" title="点击修改"><div class="ico">${ico}</div><div class="nm"><b>${t.note}</b><small>${sub}</small></div>${amtHTML}<button class="mini-btn danger" data-deltx="${t.id}">删除</button></div>`;
+  return `<div class="row edit-row" data-edit="${t.id}" title="点击修改"><div class="ico">${ico}</div><div class="nm"><b>${t.note}</b><small>${sub}</small>${extraTag||''}</div>${amtHTML}<button class="mini-btn danger" data-deltx="${t.id}">删除</button></div>`;
+}
+/* ========== 明细下钻：点击账户/持仓的当前金额查看关联统计明细 ========== */
+/* 账户明细：普通收支按 accountId，互转按 fromId / toId */
+function accountDrillTx(a){
+  return inBook(DB.tx).filter(t=>{
+    if(t.type==='transfer')return t.fromId===a.id||t.toId===a.id;
+    return t.accountId===a.id;
+  }).slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+}
+/* 持仓明细：分配顺序与 holdingVals 保持一致（产品先匹配，主项吃剩余），避免重复或漏算 */
+function holdingDrillTx(kind,idx){
+  const h=holdBag();
+  const tx=inBook(DB.tx).filter(t=>t.type==='expense'||t.type==='income').slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+  const used=new Set(),products=h.products||[];
+  const assigns={gold:[],fund:[],products:products.map(()=>[])};
+  products.forEach((p,pi)=>{
+    tx.forEach(t=>{
+      if(used.has(t.id)||!holdMatchTx(p,t))return;
+      assigns.products[pi].push(t);used.add(t.id);
+    });
+  });
+  tx.forEach(t=>{
+    if(used.has(t.id))return;
+    if(t.cat==='贵金属'){assigns.gold.push(t);used.add(t.id)}
+    else if(t.cat==='理财'){assigns.fund.push(t);used.add(t.id)}
+  });
+  if(kind==='gold')return assigns.gold;
+  if(kind==='fund')return assigns.fund;
+  return assigns.products[idx]||[];
+}
+/* 买卖方向与当前持仓金额计算同源 */
+function holdTxSign(t){
+  const info=parseHoldNote(t.note);
+  return info.action!==0?info.action:(t.type==='expense'?1:-1);
+}
+function rDrill(){
+  const isAcc=drill.kind==='account';
+  const backMod=MODULES.find(m=>m.id===(isAcc?'account':'finance'))||MODULES[5];
+  let title='',note='',list=[],stats=[],tagFn=()=>'';
+  if(isAcc){
+    const a=inBook(DB.accounts).find(x=>x.id===drill.id);
+    if(!a){drill=null;return render()}
+    title=a.name+' · 账户明细统计';
+    list=accountDrillTx(a);
+    const inc=list.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amt||0),0);
+    const exp=list.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amt||0),0);
+    const out=list.filter(t=>t.type==='transfer'&&t.fromId===a.id).reduce((s,t)=>s+Number(t.amt||0),0);
+    const into=list.filter(t=>t.type==='transfer'&&t.toId===a.id).reduce((s,t)=>s+Number(t.amt||0),0);
+    stats=[['期初金额',money(a.initBalance),''],['收入合计',money(inc),'p'],['支出合计',money(exp),'r'],['互转 转出/转入',money(out)+' / '+money(into),''],['当前金额',money(acctCurrent(a)),'p']];
+    note=`期初 ${money(a.initBalance)} + 收入 ${money(inc)} − 支出 ${money(exp)} − 互转转出 ${money(out)} + 互转转入 ${money(into)} = 当前 ${money(acctCurrent(a))}`;
+  }else{
+    const h=holdBag(),w=drill.which,v=holdingVals();
+    let cur,initDesc;
+    if(w==='product'){
+      const p=(h.products||[])[drill.idx];
+      if(!p){drill=null;return render()}
+      const f=v.productFlows[drill.idx]||{amt:0};
+      title=p.name+' · 持仓明细统计';
+      cur=+(+(p.baseAmt||0)+f.amt).toFixed(2);
+      initDesc=`初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}`;
+    }else if(w==='gold'){
+      title=((v.base.names||{}).gold)||'🥇 贵金属';title+=' · 持仓明细统计';
+      cur=v.gold;initDesc=`初始 ${money(v.baseGold)} ${v.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(v.flowGold))}`;
+    }else{
+      title=((v.base.names||{}).fund)||'💼 理财';title+=' · 持仓明细统计';
+      cur=v.fund;initDesc=`初始 ${money(v.baseFund)} ${v.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(v.flowFund))}`;
+    }
+    list=holdingDrillTx(w==='product'?drill.idx:w,drill.idx);
+    const buy=list.filter(t=>holdTxSign(t)>0).reduce((s,t)=>s+Number(t.amt||0),0);
+    const sell=list.filter(t=>holdTxSign(t)<0).reduce((s,t)=>s+Number(t.amt||0),0);
+    const qty=list.reduce((s,t)=>{const q=parseHoldNote(t.note).qty;return q?s+holdTxSign(t)*q:s},0);
+    stats=[['明细笔数',list.length,''],['买入合计',money(buy),'p'],['卖出合计',money(sell),'r'],['明细数量净额',+qty.toFixed(2),''],['当前持仓金额',money(cur),'p']];
+    tagFn=t=>`<span class="nl-tag" style="margin-left:6px">${holdTxSign(t)>0?'买入':'卖出'}</span>`;
+    note=initDesc+' = 当前 '+money(cur)+'。买入/卖出以备注动作词为准，未写动作词时支出算买入、收入算卖出。';
+  }
+  const statHTML=`<div class="grid2">${stats.map((s,i)=>`<div class="stat"${i===stats.length-1&&stats.length%2?' style="grid-column:span 2"':''}><div class="k">${s[0]}</div><div class="v ${s[2]}">${s[1]}</div></div>`).join('')}</div>`;
+  const rows=list.map(t=>txRowHTML(t,tagFn(t))).join('')||'<div class="empty">暂无关联明细</div>';
+  page(backMod,`<div class="drill-bar"><button class="mini-btn sec" id="drillBack">‹ 返回${backMod.name}</button><span class="dt">${escHtml(title)}</span></div>
+    <div class="card">${statHTML}<div class="hint" style="margin-top:8px">${escHtml(note)}</div></div>
+    <div class="card"><h3>关联明细（${list.length} 笔）</h3>${rows}<div class="hint" style="margin-top:8px">点任意一笔可修改，点「删除」可删除该笔明细；修改后统计会实时重算。</div></div>`);
+  $('drillBack').onclick=()=>{drill=null;render()};
+  $('content').querySelectorAll('[data-deltx]').forEach(el=>el.onclick=(e)=>{
+    e.stopPropagation();
+    const t0=inBook(DB.tx).find(t=>t.id===el.dataset.deltx);
+    if(confirm('确定删除这条明细？'+(t0?'「'+t0.note+'」':''))){if(t0)undoLoanForTx(t0);DB.tx=DB.tx.filter(t=>t.id!==el.dataset.deltx);save();render();toast('明细已删除')}
+  });
+  $('content').querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>editTxDialog(el.dataset.edit));
 }
 function rDetail(){
   let tx=inBook(DB.tx).slice().sort((a,b)=>b.date.localeCompare(a.date));
@@ -1145,7 +1240,7 @@ function rAccount(){
   const icons={bank:'🏦',wechat:'💬',alipay:'🅰️',cash:'💵',other:'💳'};
   const rows=accs.map(a=>`<div class="card" style="margin-bottom:8px"><div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;margin-bottom:8px"><span class="inline-name" data-renacc="${a.id}" title="点击修改名称">${icons[a.type]||'💳'} <span class="rn">${a.name}</span></span><button class="book-del" data-delacc="${a.id}">删除</button></div>
     <div style="display:flex;justify-content:space-between;gap:8px"><div style="flex:1"><div class="muted">初始金额（可修改）</div><div class="inline-num" data-init="${a.id}" title="点击修改">${money(a.initBalance)}</div></div>
-    <div style="flex:1;text-align:right"><div class="muted">当前金额（明细统计）</div><div style="font-weight:800;font-size:16px;color:var(--pri)">${money(acctCurrent(a))}</div></div></div></div>`).join('');
+    <div style="flex:1;text-align:right"><div class="muted">当前金额（点数字看明细）</div><div class="drill-link" data-drillacc="${a.id}" style="font-weight:800;font-size:16px;color:var(--pri)" title="点击查看该账户全部统计明细">${money(acctCurrent(a))}</div></div></div></div>`).join('');
   page(MODULES[5],`<div class="card"><h3>净资产（账户维度）</h3><div class="stat" style="background:rgba(255,255,255,.6)"><div class="k">净资产合计</div><div class="v p">${money(net)}</div></div><div class="hint" style="margin-top:8px">当前金额 = 初始金额 + 明细中该账户的收入 − 支出；「不计收支」的互转则转出账户减少、转入账户增加。</div></div>
     <div class="card"><h3>账户列表</h3>${rows}<button class="btn add" id="addAcc">＋ 添加账户</button></div>`);
   $('content').querySelectorAll('[data-renacc]').forEach(el=>el.onclick=()=>{
@@ -1175,6 +1270,7 @@ function rAccount(){
       save();render();toast('账户已删除');
     }
   });
+  $('content').querySelectorAll('[data-drillacc]').forEach(el=>el.onclick=()=>{drill={kind:'account',id:el.dataset.drillacc};render();window.scrollTo({top:0,behavior:'smooth'})});
   $('addAcc').onclick=addAccountDialog;
 }
 function addAccountDialog(){
@@ -1198,11 +1294,11 @@ function rFinance(){
   };
   const mainName=(key,def)=>(h.base.names&&h.base.names[key])||def;
   // 图片布局：左列上=名称 / 下=初始持仓金额；右列上=持仓数量 / 下=当前持仓金额
-  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src)=>`<div class="hold-card"><div class="hold-grid">
+  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src,drillAttr)=>`<div class="hold-card"><div class="hold-grid">
     <div class="hg-cell"><div class="hg-name">${nameHtml}</div></div>
     <div class="hg-cell r"><span class="hg-l">持仓数量</span>${qtyHtml}</div>
     <div class="hg-cell"><span class="hg-l">初始持仓金额</span>${initHtml}</div>
-    <div class="hg-cell r"><span class="hg-l">当前持仓金额</span><span class="hg-v">${money(curAmt)}</span></div>
+    <div class="hg-cell r"><span class="hg-l">当前持仓金额</span><span class="hg-v drill-link" ${drillAttr||''} title="点击查看该持仓全部统计明细">${money(curAmt)}</span></div>
   </div>${src?`<div class="src">${src}</div>`:''}<div class="hold-foot">${delHtml}</div></div>`;
   const nameMain=(k,def)=>`<span class="inline-name" data-renmain="${k}" title="点击修改名称">${mainName(k,def)}</span>`;
   let rows='';
@@ -1213,14 +1309,14 @@ function rFinance(){
     `<span class="inline-num" data-eqty="goldQty" title="点击修改">${h.base.goldQty}</span>`,
     h.gold,
     `<button class="mini-btn danger" data-delhold="gold">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`);
+    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"');
   if(!hidden.includes('fund'))rows+=card(
     nameMain('fund','💼 理财'),
     `<span class="inline-num" data-einit="fundAmt" title="点击修改">${money(h.baseFund)}</span>`,
     `<span class="inline-num" data-eqty="fundQty" title="点击修改">${h.base.fundQty}</span>`,
     h.fund,
     `<button class="mini-btn danger" data-delhold="fund">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`);
+    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"');
   const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS];
   (h.products||[]).forEach((p,i)=>{
     const f=h.productFlows[i]||{amt:0,qty:0};
@@ -1230,7 +1326,7 @@ function rFinance(){
       `<span class="inline-num" data-pqty="${i}" title="点击修改">${p.baseQty||0}</span>`,
       +(+(p.baseAmt||0)+f.amt).toFixed(2),
       `<button class="mini-btn danger" data-delprod="${i}">删除</button>`,
-      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`);
+      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`);
   });
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
     <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入」算买入（增加），「赎回/卖出/提取/取出/减仓」算卖出（减少）。备注没写动作词时，才按明细类型兜底（支出=买入，收入=卖出）。明细变更后当前持仓金额自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
@@ -1241,6 +1337,11 @@ function rFinance(){
   $('content').querySelectorAll('[data-renprod]').forEach(el=>el.onclick=()=>{
     const i=+el.dataset.renprod,p=h.products[i];if(!p)return;
     inlineRename(el,p.name,v=>{p.name=v;if(p.matchNote)p.matchNote=v;save();render();toast('名称已修改')});
+  });
+  $('content').querySelectorAll('[data-drillhold]').forEach(el=>el.onclick=()=>{
+    const w=el.dataset.drillhold;
+    drill={kind:'holding',which:w==='prod'?'product':w,idx:w==='prod'?+el.dataset.drillidx:-1};
+    render();window.scrollTo({top:0,behavior:'smooth'});
   });
   const labels={goldAmt:'贵金属初始持仓金额',fundAmt:'理财初始持仓金额',goldQty:'贵金属持仓数量',fundQty:'理财持仓数量'};
   $('content').querySelectorAll('[data-einit],[data-eqty]').forEach(el=>{
@@ -1935,8 +2036,11 @@ function delBook(id){
 
 /* ========== 渲染分发 ========== */
 function render(){
-  const map={overview:rOverview,detail:rDetail,stats:rStats,report:rReport,budget:rBudget,account:rAccount,finance:rFinance,loan:rLoan,goal:rGoal,calendar:rCalendar,ai:rAI,settings:rSettings};
-  (map[curModule]||rOverview)();
+  if(drill){rDrill()}
+  else{
+    const map={overview:rOverview,detail:rDetail,stats:rStats,report:rReport,budget:rBudget,account:rAccount,finance:rFinance,loan:rLoan,goal:rGoal,calendar:rCalendar,ai:rAI,settings:rSettings};
+    (map[curModule]||rOverview)();
+  }
   $('bookName').textContent=DB.books.find(b=>b.id===bid()).name;
 }
 
