@@ -321,10 +321,12 @@ if(!DB){DB=makeSeed();localStorage.setItem(KEY,JSON.stringify(DB))}
 /* 云端 */
 const CFG_KEY='lg_cloud_cfg_v1';
 const CLOUD_PRESET={url:'https://qqfmpsckaenxqdgngpdt.supabase.co',key:'sb_publishable_Yz44fWAKgrCV5ChyoVfYEg_KK5sP4B0'};
-const CLOUD={url:CLOUD_PRESET.url,key:CLOUD_PRESET.key,user:null,token:'',refreshToken:'',expiresAt:0,auto:false};
-try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||null;CLOUD.token=c.token||'';CLOUD.refreshToken=c.refreshToken||'';CLOUD.expiresAt=+c.expiresAt||0;CLOUD.auto=!!c.auto;if(c.url)CLOUD.url=c.url;if(c.key)CLOUD.key=c.key}}catch(e){}
+const CLOUD={url:CLOUD_PRESET.url,key:CLOUD_PRESET.key,user:null,token:'',refreshToken:'',expiresAt:0,auto:false,lastSyncAt:''};
+try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||null;CLOUD.token=c.token||'';CLOUD.refreshToken=c.refreshToken||'';CLOUD.expiresAt=+c.expiresAt||0;CLOUD.auto=!!c.auto;CLOUD.lastSyncAt=c.lastSyncAt||'';if(c.url)CLOUD.url=c.url;if(c.key)CLOUD.key=c.key}}catch(e){}
 const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(CLOUD));
-function save(){localStorage.setItem(KEY,JSON.stringify(DB));if(CLOUD.auto&&CLOUD.token&&CLOUD.url&&CLOUD.key){clearTimeout(save._t);save._t=setTimeout(()=>cloudPush(true),1500)}}
+/* 本地数据带最后修改时间，用于和云端比对，避免旧数据覆盖新数据 */
+function localDirty(){return !CLOUD.lastSyncAt||!!(DB._localUpdated&&DB._localUpdated>CLOUD.lastSyncAt)}
+function save(){DB._localUpdated=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(DB));if(CLOUD.auto&&CLOUD.token&&CLOUD.url&&CLOUD.key){clearTimeout(save._t);save._t=setTimeout(()=>cloudPush(true),1500)}}
 
 const $=id=>document.getElementById(id);
 const bid=()=>DB.currentBookId;
@@ -406,7 +408,9 @@ async function cloudPush(silent){
   if(!loggedIn()||!cfgOk()){if(!silent)toast('请先登录并配置云端');return false}
   try{
     await ensureToken();
-    const doPush=()=>fetch(CLOUD.url+'/rest/v1/ledger_cloud?on_conflict=id',{method:'POST',headers:{...headers(),'Prefer':'resolution=merge-duplicates'},body:JSON.stringify({id:CLOUD.user.id,data:DB,updated_at:new Date().toISOString()})});
+    const now=new Date().toISOString();
+    const payload={id:CLOUD.user.id,data:{...DB,_localUpdated:now},updated_at:now};
+    const doPush=()=>fetch(CLOUD.url+'/rest/v1/ledger_cloud?on_conflict=id',{method:'POST',headers:{...headers(),'Prefer':'resolution=merge-duplicates'},body:JSON.stringify(payload)});
     let res=await doPush();
     if(!res.ok){
       let j=await res.json().catch(()=>({}));
@@ -416,11 +420,13 @@ async function cloudPush(silent){
       }
       if(!res.ok)throw new Error(j.message||j.msg||'上传失败 '+res.status);
     }
+    CLOUD.lastSyncAt=now;DB._localUpdated=now;saveCfg();localStorage.setItem(KEY,JSON.stringify(DB));
     if(!silent)toast('✓ 数据已上传到云端');updateSideAccount();return true;
   }catch(e){if(!silent)toast('上传失败：'+e.message);else if(/重新登录/.test(e.message))toast('自动同步已停止：'+e.message);return false}
 }
-async function cloudPull(){
-  if(!loggedIn()||!cfgOk()){toast('请先登录并配置云端');return}
+/* 拉取云端数据；silent=自动同步调用（不弹覆盖确认，按时间戳决定是否覆盖） */
+async function cloudPull(silent){
+  if(!loggedIn()||!cfgOk()){if(!silent)toast('请先登录并配置云端');return false}
   try{
     await ensureToken();
     const doPull=()=>fetch(CLOUD.url+'/rest/v1/ledger_cloud?id=eq.'+CLOUD.user.id+'&select=data,updated_at',{headers:headers()});
@@ -434,12 +440,23 @@ async function cloudPull(){
       if(!res.ok)throw new Error(j.message||j.msg||'下载失败 '+res.status);
     }
     const arr=await res.json();
-    if(!arr.length){toast('云端暂无数据，可先上传');return}
+    if(!arr.length){if(!silent){toast('云端暂无数据，可先上传');return false}return await cloudPush(true)}
     if(!arr[0].data||!arr[0].data.books)throw new Error('云端数据格式异常');
-    if(!confirm('从云端拉取数据将覆盖当前浏览器数据，确定继续？'))return;
+    const cloudAt=arr[0].updated_at||'';
+    // 自动同步：本地有未同步改动且比云端新 → 跳过拉取并改为上传，避免本地新数据被覆盖
+    if(silent&&localDirty()&&DB._localUpdated&&(!cloudAt||DB._localUpdated>cloudAt)){
+      return await cloudPush(true);
+    }
+    if(!silent&&localDirty()&&!confirm('检测到本机有尚未同步的改动，从云端拉取会覆盖它们。确定仍要拉取云端数据？'))return false;
     DB=arr[0].data;(DB.holdings||[]).forEach(h=>{if(!h.products)h.products=[]});
-    localStorage.setItem(KEY,JSON.stringify(DB));render();toast('✓ 已从云端恢复数据');updateSideAccount();
-  }catch(e){toast('下载失败：'+e.message)}
+    DB._localUpdated=cloudAt||new Date().toISOString();CLOUD.lastSyncAt=cloudAt||DB._localUpdated;saveCfg();
+    localStorage.setItem(KEY,JSON.stringify(DB));render();if(!silent)toast('✓ 已从云端恢复数据');updateSideAccount();return true;
+  }catch(e){if(!silent)toast('下载失败：'+e.message);else if(/重新登录/.test(e.message))toast('自动同步已停止：'+e.message);return false}
+}
+/* 自动协调：已登录 + 自动同步开启时，页面启动调用。云端新则拉取，本地新则上传 */
+async function cloudAutoSync(){
+  if(!loggedIn()||!cfgOk()||!CLOUD.auto)return;
+  await cloudPull(true);
 }
 
 /* ========== 导航 ========== */
@@ -1513,8 +1530,10 @@ function rSettings(){
   $('impData').onclick=importData;
 }
 function cloudSheet(){
+  const syncState=CLOUD.auto?'<span style="color:var(--green)">已开启 ✅ · 多端数据自动同步</span>':'<span style="color:var(--red)">已关闭 · 仅存本机，多端不会同步</span>';
   openSheet(`<h3>账号与云端</h3><div class="hint" style="margin-bottom:6px">当前账号：<b>${loggedIn()?CLOUD.user.email:'未登录'}</b>　点击首页头像也可登录/注册</div>
-    <div class="warn-hint" style="margin-bottom:10px">⚠ 登录令牌无法永久保存，到期后需重新登录；应用会自动续期，若提示「登录已过期」请重新登录后再同步。</div>
+    <div class="hint" style="margin-bottom:10px">自动同步状态：${syncState}${loggedIn()&&CLOUD.lastSyncAt?'<br>上次同步：'+new Date(CLOUD.lastSyncAt).toLocaleString('zh-CN'):''}</div>
+    <div class="warn-hint" style="margin-bottom:10px">ℹ <b>要实现电脑端和手机端数据同步，必须先登录并开启「自动同步」</b>。⚠ 登录令牌无法永久保存，到期后需重新登录；应用会自动续期，若提示「登录已过期」请重新登录。</div>
     <div class="field"><label>Supabase 项目 URL</label><input id="cfgUrl" placeholder="https://xxxx.supabase.co" value="${CLOUD.url}"></div>
     <div class="field"><label>anon public key</label><input id="cfgKey" placeholder="eyJhbGciOi..." value="${CLOUD.key}"></div>
     <div class="btn-row"><button class="btn add" id="btnLogin">登录</button><button class="btn sec" id="btnSignup">注册</button></div>
@@ -1523,7 +1542,11 @@ function cloudSheet(){
     <button class="close" onclick="closeSheet()">✕</button>`);
   $('btnTest').onclick=async()=>{toast('检测中…');const ok=await cloudCheck();toast(ok?'✅ 云端连接正常，数据表就绪':'❌ 连接异常：'+cloudCheck.lastErr)};
   $('btnLogin').onclick=()=>authDialog('login');$('btnSignup').onclick=()=>authDialog('signup');
-  if(loggedIn()){$('btnPush').onclick=()=>cloudPush(false);$('btnPull').onclick=cloudPull;$('btnAuto').onclick=()=>{CLOUD.auto=!CLOUD.auto;saveCfg();render();toast('自动同步已'+(CLOUD.auto?'开启':'关闭'))};$('btnLogout').onclick=cloudLogout}
+  if(loggedIn()){
+    $('btnPush').onclick=()=>cloudPush(false);$('btnPull').onclick=()=>cloudPull(false);
+    $('btnAuto').onclick=()=>{CLOUD.auto=!CLOUD.auto;saveCfg();render();toast('自动同步已'+(CLOUD.auto?'开启，正在同步…':'关闭'));if(CLOUD.auto)cloudAutoSync()};
+    $('btnLogout').onclick=cloudLogout
+  }
 }
 function sqlSheet(){
   openSheet(`<h3>首次使用 · 建表 SQL</h3><div class="hint" style="margin-bottom:8px">项目凭证已预置，你只需在 Supabase 控制台 → SQL Editor 粘贴执行下面语句（可重复执行）：</div>
@@ -1945,6 +1968,7 @@ function newBookDialog(){
 function authDialog(mode){
   const signup=mode==='signup';
   openSheet(`<h3>${signup?'注册账号':'登录账号'}</h3><div class="hint" style="margin-bottom:12px">${cfgOk()?'已加载云端配置':'⚠ 尚未配置云端，请在「设置 → 账号与云端」中填写 Supabase URL 与 anon key'}</div>
+    <div class="warn-hint" style="margin-bottom:12px">ℹ 登录仅用于连接云端。<b>必须开启「自动同步」</b>（设置 → 账号与云端），电脑端和手机端的数据才会互相同步；否则数据只保存在本机浏览器。</div>
     <div class="field"><label>邮箱</label><input id="auEmail" type="email" placeholder="you@example.com"></div><div class="field"><label>密码</label><input id="auPwd" type="password" placeholder="至少6位"></div>
     <button class="btn add" id="auOk">${signup?'注册':'登录'}</button><button class="btn sec" id="auSwitch">切换到${signup?'登录':'注册'}</button><button class="close" onclick="closeSheet()">✕</button>`);
   $('auSwitch').onclick=()=>authDialog(signup?'login':'signup');
@@ -1953,7 +1977,15 @@ function authDialog(mode){
     if(!email||!pwd){toast('请填写邮箱和密码');return}
     const btn=$('auOk');btn.textContent='处理中…';btn.disabled=true;
     try{const r=await cloudAuth(signup?'signup':'login',email,pwd);closeSheet();updateSideAccount();render();
-      if(r.needConfirm)toast('注册成功，请到邮箱完成验证后再登录');else{toast(signup?'注册并登录成功':'登录成功');if(loggedIn())cloudPush(true)}
+      if(r.needConfirm)toast('注册成功，请到邮箱完成验证后再登录');
+      else{
+        toast(signup?'注册并登录成功':'登录成功');
+        if(loggedIn()){
+          if(CLOUD.auto)cloudAutoSync();                       // 已开自动同步：智能协调，不盲目覆盖
+          else if(signup)cloudPush(true);                       // 新注册云端为空：上传本地作为初始数据
+          else toast('提示：请在「设置 → 账号与云端」开启自动同步，否则多端数据不会同步');
+        }
+      }
     }catch(e){toast(e.message)}finally{btn.textContent=signup?'注册':'登录';btn.disabled=false}
   };
 }
@@ -2039,7 +2071,7 @@ $('fab').onclick=()=>{
 
 /* ========== 初始化 ========== */
 renderNav();render();
-if(loggedIn()&&CLOUD.url&&CLOUD.key)cloudPull();
+if(loggedIn()&&CLOUD.url&&CLOUD.key){if(CLOUD.auto)cloudAutoSync();else cloudPull(false)}
 </script>
 </body>
 </html>
