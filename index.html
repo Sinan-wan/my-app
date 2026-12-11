@@ -164,9 +164,6 @@ input,select,textarea{outline:none}
 .hg-name{font-size:14px;font-weight:800;line-height:1.5;overflow-wrap:anywhere}
 .hg-v{font-size:15px;font-weight:800;color:var(--pri);letter-spacing:0;white-space:nowrap}
 .hold-card .src{font-size:9.5px;color:var(--muted);text-align:right;margin-top:8px}
-.hg-profit{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin-top:8px;padding-top:6px;border-top:1px dashed rgba(0,0,0,.08)}
-.hg-profit b{font-size:13px;color:var(--ink)}
-.hg-profit b.up{color:var(--red)} .hg-profit b.down{color:var(--green)}
 .hold-foot{display:flex;justify-content:flex-end;margin-top:6px}
 /* 概览持仓速览 */
 .ov-hold{padding:8px 0;border-bottom:1px dashed rgba(0,0,0,.08)}
@@ -671,15 +668,12 @@ function holdingVals(){
     }
   });
   const baseGold=+(Number(h.goldAmt||0)).toFixed(2),baseFund=+(Number(h.fundAmt||0)).toFixed(2);
-  // 累计收益 = 卖出合计 −（买入合计 + 初始持仓金额）
-  const profit=(base,buy,sell)=>+(sell-(buy+base)).toFixed(2);
   return {
     qty:+(Number(h.goldQty||0)+flowGoldQty).toFixed(2),
     gold:+(baseGold+flowGold).toFixed(2),
     fund:+(baseFund+flowFund).toFixed(2),
     baseGold,baseFund,flowGold:+flowGold.toFixed(2),flowFund:+flowFund.toFixed(2),flowGoldQty:+flowGoldQty.toFixed(2),
     buyGold:+buyGold.toFixed(2),sellGold:+sellGold.toFixed(2),buyFund:+buyFund.toFixed(2),sellFund:+sellFund.toFixed(2),
-    profitGold:profit(baseGold,buyGold,sellGold),profitFund:profit(baseFund,buyFund,sellFund),
     base:h,products,productFlows:pFlows
   };
 }
@@ -881,10 +875,9 @@ function rDrill(){
     const buy=list.filter(t=>holdTxSign(t)>0).reduce((s,t)=>s+Number(t.amt||0),0);
     const sell=list.filter(t=>holdTxSign(t)<0).reduce((s,t)=>s+Number(t.amt||0),0);
     const qty=list.reduce((s,t)=>{const q=parseHoldNote(t.note).qty;return q?s+holdTxSign(t)*q:s},0);
-    const profit=+((sell)-(buy+baseAmt)).toFixed(2);
-    stats=[['明细笔数',list.length,''],['买入合计',money(buy),'p'],['卖出合计',money(sell),'r'],['明细数量净额',+qty.toFixed(2),''],['当前持仓金额',money(cur),'p'],['累计收益',money(profit),profit>0?'r':(profit<0?'g':'')]];
+    stats=[['明细笔数',list.length,''],['买入合计',money(buy),'p'],['卖出合计',money(sell),'r'],['明细数量净额',+qty.toFixed(2),''],['当前持仓金额',money(cur),'p']];
     tagFn=t=>`<span class="nl-tag" style="margin-left:6px">${holdTxSign(t)>0?'买入':'卖出'}</span>`;
-    note=initDesc+' = 当前 '+money(cur)+'。累计收益 = 卖出合计 −（买入合计 + 初始 '+money(baseAmt)+'）= '+money(profit)+'。买入/卖出以备注动作词为准，未写动作词时支出或互转算买入、收入算卖出。';
+    note=initDesc+' = 当前 '+money(cur)+'。买入/卖出以备注动作词为准，未写动作词时支出或互转算买入、收入算卖出。';
   }
   const statHTML=`<div class="grid2">${stats.map((s,i)=>`<div class="stat"${i===stats.length-1&&stats.length%2?' style="grid-column:span 2"':''}><div class="k">${s[0]}</div><div class="v ${s[2]}">${s[1]}</div></div>`).join('')}</div>`;
   const rows=list.map(t=>txRowHTML(t,tagFn(t))).join('')||'<div class="empty">暂无关联明细</div>';
@@ -1175,13 +1168,12 @@ function rFinance(){
   };
   const mainName=(key,def)=>(h.base.names&&h.base.names[key])||def;
   // 图片布局：左列上=名称 / 下=初始持仓金额；右列上=持仓数量 / 下=当前持仓金额
-  const profitHTML=(v)=>`<div class="hg-profit"><span>累计收益</span><b class="${v>0?'up':(v<0?'down':'')}">${money(v)}</b></div>`;
-  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src,drillAttr,profit)=>`<div class="hold-card"><div class="hold-grid">
+  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src,drillAttr)=>`<div class="hold-card"><div class="hold-grid">
     <div class="hg-cell"><div class="hg-name">${nameHtml}</div></div>
     <div class="hg-cell r"><span class="hg-l">持仓数量</span>${qtyHtml}</div>
     <div class="hg-cell"><span class="hg-l">初始持仓金额</span>${initHtml}</div>
     <div class="hg-cell r"><span class="hg-l">当前持仓金额</span><span class="hg-v drill-link" ${drillAttr||''} title="点击查看该持仓全部统计明细">${money(curAmt)}</span></div>
-  </div>${profitHTML(profit||0)}${src?`<div class="src">${src}</div>`:''}<div class="hold-foot">${delHtml}</div></div>`;
+  </div>${src?`<div class="src">${src}</div>`:''}<div class="hold-foot">${delHtml}</div></div>`;
   const nameMain=(k,def)=>`<span class="inline-name" data-renmain="${k}" title="点击修改名称">${mainName(k,def)}</span>`;
   let rows='';
   // 主项：初始金额与数量均手动，当前金额 = 初始 + 明细分类净额
@@ -1191,28 +1183,27 @@ function rFinance(){
     `<span class="inline-num" data-eqty="goldQty" title="点击修改">${h.base.goldQty}</span>`,
     h.gold,
     `<button class="mini-btn danger" data-delhold="gold">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"',h.profitGold);
+    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"');
   if(!hidden.includes('fund'))rows+=card(
     nameMain('fund','💼 理财'),
     `<span class="inline-num" data-einit="fundAmt" title="点击修改">${money(h.baseFund)}</span>`,
     `<span class="inline-num" data-eqty="fundQty" title="点击修改">${h.base.fundQty}</span>`,
     h.fund,
     `<button class="mini-btn danger" data-delhold="fund">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"',h.profitFund);
+    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"');
   const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS];
   (h.products||[]).forEach((p,i)=>{
     const f=h.productFlows[i]||{amt:0,qty:0,buy:0,sell:0};
-    const pProfit=+((f.sell||0)-((f.buy||0)+(p.baseAmt||0))).toFixed(2);
     rows+=card(
       `<span class="inline-name" data-renprod="${i}" title="点击修改名称">${p.name}</span>${p.auto?'<span class="auto-tag">自动</span>':''}`,
       `<span class="inline-num" data-pinit="${i}" title="点击修改">${money(p.baseAmt||0)}</span>`,
       `<span class="inline-num" data-pqty="${i}" title="点击修改">${p.baseQty||0}</span>`,
       +(+(p.baseAmt||0)+f.amt).toFixed(2),
       `<button class="mini-btn danger" data-delprod="${i}">删除</button>`,
-      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`,pProfit);
+      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`);
   });
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
-    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入/转入/充值/投入」算买入（增加），「赎回/卖出/提取/取出/转出/提现/减仓」算卖出（减少）。备注没写动作词时按明细类型兜底（支出或互转=买入，收入=卖出）。小荷包等内部转入即使记成「不计收支」的互转，只要备注写了动作词或含持仓关键词，也会统计进来。<b>累计收益 = 卖出合计 −（买入合计 + 初始持仓金额）</b>：正数为赚、负数为亏（红色赚、绿色亏）。明细变更后自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
+    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入/转入/充值/投入」算买入（增加），「赎回/卖出/提取/取出/转出/提现/减仓」算卖出（减少）。备注没写动作词时按明细类型兜底（支出或互转=买入，收入=卖出）。小荷包等内部转入即使记成「不计收支」的互转，只要备注写了动作词或含持仓关键词，也会统计进来。明细变更后自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
   $('content').querySelectorAll('[data-renmain]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.renmain,def=k==='gold'?'🥇 贵金属':'💼 理财';
     inlineRename(el,mainName(k,def),v=>{h.base.names=h.base.names||{};h.base.names[k]=v;save();render();toast('名称已修改')});
