@@ -562,12 +562,14 @@ function parseHoldNote(note){
 }
 function holdQtyFromNote(note){return parseHoldNote(note).qty}
 function holdMatchTx(p,t,products){
-  const note=String(t.note||''),kw=String(p.matchNote||'').trim(),cat=String(p.matchCat||'').trim();
+  const note=String(t.note||''),kw=String(p.matchNote||'').trim(),cat=String(p.matchCat||'').trim(),nm=String(p.name||'').trim();
+  // 名称本身就是关键词：「小荷包」持仓应统计「购买小荷包理财」这类明细，不必依赖备注/分类是否填对
+  if(nm&&note.includes(nm))return true;
   if(kw&&(note.includes(kw)||kw.includes(note)&&note.length>=2))return true;
   if(!cat||t.cat!==cat)return false;
   // 分类兜底：即使填了备注关键词也允许，但仅当没有其他持仓的关键词命中这笔明细，避免同类产品互相抢
-  const others=(products||[]).filter(x=>x!==p&&String(x.matchNote||'').trim());
-  return !others.some(x=>note.includes(String(x.matchNote).trim()));
+  const others=(products||[]).filter(x=>x!==p&&(String(x.matchNote||'').trim()||String(x.name||'').trim()));
+  return !others.some(x=>{const k=String(x.matchNote||'').trim()||String(x.name||'').trim();return note.includes(k)});
 }
 /* 明细里出现理财类名称但持仓中没有 → 自动新增一条 */
 function autoDiscoverHoldings(h,tx){
@@ -578,7 +580,7 @@ function autoDiscoverHoldings(h,tx){
     const nm=holdNameFromNote(t.note,t.cat);
     if(!nm||['贵金属','理财','存款'].includes(nm))return;
     if((h.ignoreAuto||[]).includes(nm))return;
-    if(ps.some(p=>p.name===nm||p.matchNote===nm||(p.matchNote&&(nm.includes(p.matchNote)||p.matchNote.includes(nm)))))return;
+    if(ps.some(p=>p.name===nm||p.matchNote===nm||(p.matchNote&&(nm.includes(p.matchNote)||p.matchNote.includes(nm)))||(p.name&&(nm.includes(p.name)||p.name.includes(nm)))))return;
     ps.push({id:'p'+Date.now()+Math.random().toString(36).slice(2,5),name:nm,baseQty:0,baseAmt:0,qty:0,amt:0,matchNote:nm,matchCat:t.cat,auto:true});
     changed=true;
   });
@@ -1039,7 +1041,7 @@ function rDetail(){
   let tx=inBook(DB.tx).slice().sort((a,b)=>b.date.localeCompare(a.date));
   if(fltType!=='all')tx=tx.filter(t=>t.type===fltType);
   tx=tx.filter(t=>inRange(t,RANGE.detail));
-  const list=tx.map(txRowHTML).join('')||'<div class="empty">暂无账目</div>';
+  const list=tx.map(t=>txRowHTML(t)).join('')||'<div class="empty">暂无账目</div>';
   const preview=nlLast?`<div style="margin-top:10px"><span class="nl-tag">${nlLast.type==='income'?'收入':'支出'}</span><span class="nl-tag">${nlLast.cat}</span><span class="nl-tag">${nlLast.account||'默认账户'}</span><span class="nl-tag">${money(nlLast.amt)}</span><span class="nl-tag">${nlLast.date}</span></div>`:'';
   page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" placeholder="说出或输入一句话记账"><button class="mini-btn mic" id="nlMic" title="语音输入识别">🎤</button><button class="mini-btn add" id="nlGo">记入</button></div><div class="voice-status" id="voiceStatus"></div><div class="hint" style="margin-top:6px">点 🎤 说出要记的账（如「昨天打车35块」「支付宝吃饭28元」），或直接输入，自动识别类型 / 分类 / 账户 / 金额 / 日期。</div>${preview}</div>
   <div class="card"><h3>时间筛选</h3>${rangePicker('detail')}<div class="btn-row" style="margin-top:6px"><button class="mini-btn sec" id="dtReset">清除时间筛选</button><button class="mini-btn danger" id="dtDelAll">🗑 一键删除明细</button></div><div class="hint" style="margin-top:6px">${RANGE.detail.s||'不限'} ~ ${RANGE.detail.e||'不限'}，共 ${tx.length} 笔。一键删除会清除所选时间范围内的全部明细；未选时间范围则清除当前账本全部明细。</div></div>
