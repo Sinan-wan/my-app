@@ -154,7 +154,7 @@ input,select,textarea{outline:none}
 .hold-row .src{flex:0 0 100%;font-size:9.5px;color:var(--muted);text-align:right;margin-top:-2px}
 .auto-tag{display:inline-block;margin-left:5px;font-size:9px;padding:1px 5px;border-radius:6px;background:rgba(184,180,232,.25);color:#847ec2;font-weight:700;vertical-align:middle}
 .hold-row .inline-num{font-size:13px;letter-spacing:0;white-space:nowrap}
-.inline-num{font-weight:800;cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;font-size:15px;color:var(--ink)}
+.inline-num{font-weight:800;cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;font-size:15px;color:var(--ink);display:inline-block;width:fit-content;max-width:100%}
 /* 理财持仓：2×2 网格（左：名称/初始金额，右：持仓数量/当前金额） */
 .hold-card{padding:12px 12px 8px;border-radius:14px;background:rgba(255,255,255,.6);margin-bottom:9px}
 .hold-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
@@ -201,7 +201,7 @@ input,select,textarea{outline:none}
 .inline-edit{font-size:inherit;font-weight:800;color:var(--ink);border:1px solid var(--pri3);border-radius:8px;padding:3px 8px;background:#fff;width:100%;max-width:180px}
 .inline-name{cursor:pointer;border-bottom:1px dashed var(--pri3)}
 /* 可点击下钻查看统计明细的金额 */
-.drill-link{cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;transition:opacity .15s}
+.drill-link{cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;transition:opacity .15s;display:inline-block;width:fit-content;max-width:100%}
 .drill-link:active{opacity:.55}
 .drill-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .drill-bar button{flex:none}
