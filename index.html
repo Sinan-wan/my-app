@@ -13,17 +13,23 @@
   --ink:#6a4a5c; --muted:#a98d9c;
   --glass:rgba(255,255,255,.55); --glass2:rgba(255,255,255,.42);
   --green:#5ec6a0; --red:#ff7a8a; --gold:#e0a94e;
-  --shadow:0 8px 26px rgba(214,120,160,.18); --r:20px;
+  --shadow:0 6px 20px rgba(232,190,220,.35);
+  --shSoft:0 4px 12px rgba(232,190,220,.3);
+  --shSoft2:0 2px 8px rgba(232,190,220,.26);
+  --r:16px; --r-sm:12px;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
-  color:var(--ink);min-height:100vh;background:#fbe4ee;letter-spacing:.2px}
-.bg{position:fixed;inset:0;z-index:-2;background-size:cover;background-position:center;transition:background-image .4s}
-.bg-mask{position:fixed;inset:0;z-index:-1;background:rgba(255,248,252,.42)}
+  color:var(--ink);min-height:100vh;background:#fdf2f7;letter-spacing:.2px}
+/* 背景图置于最底层，透明度 0.2，保证前景卡片清晰 */
+.bg{position:fixed;inset:0;z-index:-2;background-size:cover;background-position:center;background-repeat:no-repeat;opacity:.2;transition:background-image .4s}
+.bg-mask{position:fixed;inset:0;z-index:-1;background:rgba(255,250,252,.3)}
 button,input,select,textarea{font-family:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 input,select,textarea{outline:none}
-.btn{display:block;width:100%;padding:12px;border-radius:13px;background:var(--grad);color:#fff;font-weight:700;font-size:14px;margin-top:6px;box-shadow:0 4px 12px rgba(255,125,171,.35)}
+.btn{display:block;width:100%;padding:13px;border-radius:var(--r-sm);background:var(--grad);color:#fff;font-weight:700;font-size:14px;margin-top:6px;box-shadow:0 4px 12px rgba(255,125,171,.35);transition:filter .16s,transform .12s,box-shadow .16s}
+.btn:hover{filter:brightness(1.06);box-shadow:0 6px 18px rgba(255,125,171,.45)}
+.btn:active{transform:scale(.975);filter:brightness(.99)}
 .btn.sec{background:var(--grad2);color:#8a4a68}
 .btn.add,.mini-btn.add{background:var(--gradAdd);color:#fff;box-shadow:0 4px 14px rgba(167,139,250,.42)}
 .btn.danger{background:linear-gradient(135deg,#ffc0c8,#ff9aa8);color:#a83a4a}
@@ -68,7 +74,7 @@ input,select,textarea{outline:none}
 .card h3::before{content:"";width:4px;height:14px;background:var(--grad);border-radius:3px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .gap-b{margin-bottom:12px}
-.stat{background:rgba(255,255,255,.5);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.7);border-radius:16px;padding:14px;text-align:center;box-shadow:0 3px 10px rgba(214,120,160,.1)}
+.stat{background:rgba(255,255,255,.72);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.85);border-radius:var(--r);padding:14px;text-align:center;box-shadow:var(--shSoft)}
 .stat .k{font-size:11px;color:var(--muted)}
 .stat .v{font-size:20px;font-weight:800;margin-top:6px;color:var(--ink)}
 .stat .v.g{color:var(--green)} .stat .v.r{color:var(--red)} .stat .v.p{color:var(--pri)}
@@ -91,7 +97,9 @@ input,select,textarea{outline:none}
 .filters button{padding:6px 13px;border-radius:12px;background:rgba(255,255,255,.7);font-size:11.5px;color:var(--muted)}
 .filters button.on{background:var(--grad);color:#fff;box-shadow:0 3px 8px rgba(255,125,171,.35)}
 .empty{text-align:center;color:var(--muted);padding:26px;font-size:12px}
-.mini-btn{padding:5px 11px;border-radius:10px;background:var(--grad);color:#fff;font-size:10.5px;font-weight:700;box-shadow:0 3px 8px rgba(255,125,171,.3)}
+.mini-btn{padding:5px 11px;border-radius:var(--r-sm);background:var(--grad);color:#fff;font-size:10.5px;font-weight:700;box-shadow:0 3px 8px rgba(255,125,171,.3);transition:filter .16s,transform .12s}
+.mini-btn:hover{filter:brightness(1.07)}
+.mini-btn:active{transform:scale(.96)}
 .mini-btn.sec{background:var(--grad2);color:#8a4a68}
 .mini-btn.danger{background:linear-gradient(135deg,#ffc0c8,#ff9aa8);color:#a83a4a}
 .row .mini-btn.danger{padding:5px 8px;font-size:10px}
@@ -156,7 +164,7 @@ input,select,textarea{outline:none}
 .hold-row .inline-num{font-size:13px;letter-spacing:0;white-space:nowrap}
 .inline-num{font-weight:800;cursor:pointer;border-bottom:2px dashed var(--pri);padding-bottom:1px;font-size:15px;color:var(--ink);display:inline-block;width:fit-content;max-width:100%}
 /* 理财持仓：2×2 网格（左：名称/初始金额，右：持仓数量/当前金额） */
-.hold-card{padding:12px 12px 8px;border-radius:14px;background:rgba(255,255,255,.6);margin-bottom:9px}
+.hold-card{padding:13px 13px 9px;border-radius:var(--r);background:rgba(255,255,255,.72);margin-bottom:10px;box-shadow:var(--shSoft)}
 .hold-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
 .hg-cell{display:flex;flex-direction:column;gap:3px;min-width:0}
 .hg-cell.r{align-items:flex-end;text-align:right}
@@ -191,7 +199,8 @@ input,select,textarea{outline:none}
 /* 表单 */
 .field{margin-bottom:11px}
 .field label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}
-.field input,.field select,.field textarea{width:100%;border:1px solid var(--pri3);border-radius:11px;padding:10px 12px;font-size:13px;background:rgba(255,255,255,.85)}
+.field input,.field select,.field textarea{width:100%;border:1px solid var(--pri3);border-radius:var(--r-sm);padding:11px 13px;font-size:13px;background:rgba(255,255,255,.9);box-shadow:var(--shSoft2);transition:box-shadow .16s,border-color .16s}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--pri);box-shadow:0 4px 14px rgba(232,190,220,.45)}
 .field input.emoji-in{font-size:19px;line-height:1.35;text-align:center;letter-spacing:2px}
 .field input.big-num{font-size:20px;font-weight:700;letter-spacing:.5px;-moz-appearance:textfield}
 .field input.big-num::-webkit-outer-spin-button,.field input.big-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -207,7 +216,7 @@ input,select,textarea{outline:none}
 /* 弹窗 */
 .mask{position:fixed;inset:0;background:rgba(106,74,92,.35);backdrop-filter:blur(3px);z-index:200;display:none;align-items:flex-end;justify-content:center}
 .mask.show{display:flex}
-.sheet{width:100%;max-width:720px;background:rgba(255,250,253,.92);backdrop-filter:blur(18px);border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow-y:auto;animation:up .25s;box-shadow:0 -8px 30px rgba(0,0,0,.12);position:relative}
+.sheet{width:100%;max-width:720px;background:rgba(255,250,253,.95);backdrop-filter:blur(18px);border-radius:var(--r) var(--r) 0 0;padding:18px 18px calc(20px + env(safe-area-inset-bottom));max-height:90vh;overflow-y:auto;animation:up .28s cubic-bezier(.22,1,.36,1);box-shadow:0 -8px 30px rgba(214,160,190,.28);position:relative}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 .sheet h3{font-size:15px;margin-bottom:14px;text-align:center;color:var(--ink)}
 .sheet .close{position:absolute;right:16px;top:14px;color:var(--muted);font-size:18px}
@@ -223,6 +232,72 @@ input,select,textarea{outline:none}
 .chat-box{background:rgba(255,255,255,.6);border-radius:14px;padding:12px;max-height:260px;overflow-y:auto;margin-bottom:10px}
 .chat-q{background:var(--grad);color:#fff;padding:7px 11px;border-radius:12px 12px 2px 12px;font-size:11.5px;margin:6px 0 6px auto;max-width:85%;width:fit-content}
 .chat-a{background:rgba(255,255,255,.85);padding:9px 11px;border-radius:12px 12px 12px 2px;font-size:11.5px;line-height:1.7;margin-bottom:8px}
+
+/* ===== 圆角统一（12 / 16px） ===== */
+.cat-item,.bill-prev,.chart-card,.book-item,.chat-box,.filters button,.range input,.nl-row input,.cal-d,.ico,.side-nav a,.side-book,
+.inline-edit,.warn-hint,.book-del,.code-box,.ocr-status,.voice-status,.edit-row{border-radius:var(--r-sm)}
+/* Emoji 图标字体栈（提升桌面端兼容性，仅作用于纯图标元素） */
+.cat-cell .ce{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Segoe UI Symbol",sans-serif}
+.fab{transition:transform .14s,filter .16s}
+.fab:hover{filter:brightness(1.08)}
+.fab:active{transform:scale(.94)}
+.side-nav a,.side-book{transition:transform .14s,background .15s,filter .16s}
+.side-nav a:active,.side-book:active{transform:scale(.97)}
+
+/* ===== 记一笔：现代记账 App 弹窗 ===== */
+.tx-head{display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:14px}
+.tx-head h3{margin:0}
+.tx-tabs{display:flex;gap:5px;background:rgba(255,255,255,.75);padding:4px;border-radius:var(--r-sm);box-shadow:var(--shSoft2);margin-bottom:16px}
+.tx-tab{flex:1;padding:9px 2px;border-radius:9px;font-size:12px;font-weight:700;color:var(--muted);transition:.18s;white-space:nowrap}
+.tx-tab.on{background:var(--grad);color:#fff;box-shadow:0 4px 12px rgba(255,125,171,.38)}
+.tx-tab:active{transform:scale(.96)}
+.tx-amt-wrap{text-align:center;margin:2px 0 18px}
+.tx-amt{width:100%;border:0;background:transparent;text-align:center;font-size:40px;font-weight:800;color:var(--ink);letter-spacing:.5px;padding:4px 0;line-height:1.15;-moz-appearance:textfield;appearance:textfield}
+.tx-amt::-webkit-outer-spin-button,.tx-amt::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.tx-amt::placeholder{color:rgba(169,141,156,.32);font-weight:700}
+.tx-amt-tip{font-size:10.5px;color:var(--muted);margin-top:3px}
+.tx-sec{display:flex;align-items:center;justify-content:space-between;margin:0 2px 9px}
+.tx-sec span{font-size:11px;color:var(--muted)}
+.tx-cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+.cat-cell{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 2px;border-radius:var(--r-sm);background:rgba(255,255,255,.85);box-shadow:var(--shSoft2);transition:.16s;border:1.5px solid transparent}
+.cat-cell .ce{font-size:20px;line-height:1}
+.cat-cell .cn{font-size:10.5px;color:var(--ink);font-weight:600;text-align:center;line-height:1.2}
+.cat-cell.on{background:var(--pri3);border-color:var(--pri);box-shadow:0 4px 12px rgba(255,143,179,.3)}
+.cat-cell:active{transform:scale(.95)}
+.tx-meta{display:flex;gap:6px;margin-bottom:10px}
+.tx-chip{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:10px 6px;border-radius:var(--r-sm);background:rgba(255,255,255,.85);font-size:11px;color:var(--muted);box-shadow:var(--shSoft2);transition:.16s;border:1.5px solid transparent;overflow:hidden}
+.tx-chip .ct{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--ink);max-width:100%}
+.tx-chip.wide{flex:1.8}
+.tx-chip.on{border-color:var(--pri);background:var(--pri3)}
+.tx-chip:active{transform:scale(.97)}
+.tx-panel{padding:11px;border-radius:var(--r-sm);background:rgba(255,255,255,.7);box-shadow:var(--shSoft2);margin-bottom:12px}
+.tx-panel .field{margin-bottom:9px}
+.tx-panel .field:last-child{margin-bottom:0}
+.tx-panel[hidden]{display:none}
+.tx-panel .hint{margin-top:6px}
+
+/* ===== 理财：累计收益 / 收益率 ===== */
+.hold-profit{display:flex;align-items:center;gap:10px;margin-top:9px;padding-top:8px;border-top:1px dashed rgba(232,190,220,.8);font-size:10.5px;color:var(--muted);flex-wrap:wrap}
+.hold-profit b{font-size:12.5px;font-weight:800;color:var(--ink)}
+.hold-profit .up{color:var(--red)} .hold-profit .down{color:var(--green)}
+.hold-profit .hp-rate{margin-left:auto;font-weight:800;font-size:11.5px;color:var(--ink)}
+.fin-sum{display:flex;gap:9px;margin-bottom:12px}
+.fin-sum>div{flex:1;min-width:0;background:rgba(255,255,255,.9);border-radius:var(--r);padding:11px 12px;box-shadow:var(--shSoft)}
+.fin-sum .k{font-size:10px;color:var(--muted);display:block;margin-bottom:5px}
+.fin-sum b{font-size:18px;font-weight:800;color:var(--ink);letter-spacing:0;white-space:nowrap}
+.fin-sum b.up{color:var(--red)} .fin-sum b.down{color:var(--green)}
+
+/* ===== 概览：持仓速览小卡片 ===== */
+.ov-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ov-card{background:rgba(255,255,255,.85);border-radius:var(--r);padding:11px;box-shadow:var(--shSoft);cursor:pointer;transition:transform .14s,box-shadow .16s;min-width:0}
+.ov-card:hover{box-shadow:0 8px 20px rgba(232,190,220,.45)}
+.ov-card:active{transform:scale(.98)}
+.ov-c-name{font-size:11.5px;font-weight:800;line-height:1.5;display:flex;align-items:center;gap:4px;flex-wrap:wrap;overflow-wrap:anywhere}
+.ov-c-cur{font-size:17px;font-weight:800;color:var(--pri);margin:6px 0 7px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-c-line{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;color:var(--muted);margin-top:4px;white-space:nowrap}
+.ov-c-line b{font-weight:800;color:var(--ink)}
+.ov-c-line b.up{color:var(--red)} .ov-c-line b.down{color:var(--green)}
+.ov-c-line .lb{overflow:hidden;text-overflow:ellipsis}
 
 @media(min-width:860px){
   .sidebar{width:172px}
@@ -280,7 +355,7 @@ const MODULES=[
   {id:'settings',name:'设置',ava:3,sub:'账号云端 · 数据备份与配置'}
 ];
 const EXP_CATS=['居住','购物','餐饮','日常','学习','娱乐','交通','借出','还出','其他支出'];
-const INC_CATS=['工资','一次性收入','补贴','退款','借入','还入','其他收入'];
+const INC_CATS=['工资','一次性收入','补贴','退款','理财收益','借入','还入','其他收入'];
 const TRANSFER_CATS=['互转'];
 /* 内部划转：账户间资金调拨，分类限定投资类；不计收支、余额此消彼长，同时计入理财持仓 */
 const INTERNAL_CATS=['理财','存款','贵金属'];
@@ -290,7 +365,7 @@ const CATS={
   '娱乐':{c:'#a8c8e8',e:'🎮'},'交通':{c:'#a8d8c8',e:'🚕'},'理财':{c:'#e6c07a',e:'💼'},'存款':{c:'#d0b89a',e:'🏦'},
   '贵金属':{c:'#d9a441',e:'🥇'},'借出':{c:'#e8a8a0',e:'🤝'},'还出':{c:'#e0b0c0',e:'↗️'},'其他支出':{c:'#c8b8c0',e:'✨'},'互转':{c:'#b8b4e8',e:'🔄'},
   '工资':{c:'#8fc9a8',e:'💰'},'一次性收入':{c:'#f0b8a0',e:'🎁'},'补贴':{c:'#b8c8e8',e:'🧾'},
-  '退款':{c:'#a8d8c8',e:'↩️'},'借入':{c:'#b8a8d8',e:'📌'},'还入':{c:'#a0c8b8',e:'↙️'},'其他收入':{c:'#d8c8e8',e:'✨'}
+  '退款':{c:'#a8d8c8',e:'↩️'},'理财收益':{c:'#8fc9a8',e:'📈'},'借入':{c:'#b8a8d8',e:'📌'},'还入':{c:'#a0c8b8',e:'↙️'},'其他收入':{c:'#d8c8e8',e:'✨'}
 };
 const catsOf=t=>t==='income'?INC_CATS:(t==='transfer'?TRANSFER_CATS:(t==='internal'?INTERNAL_CATS:EXP_CATS));
 const TYPE_LABEL={expense:'支出',income:'收入',transfer:'不计收支',internal:'内部划转'};
@@ -643,6 +718,7 @@ function holdingVals(){
   const pFlows=products.map(p=>{
     let amt=0,qty=0,buy=0,sell=0;
     tx.forEach(t=>{
+      if(t.type==='income'&&t.cat==='理财收益')return;  // 理财收益只计收益，不冲减持仓本金
       if(used.has(t.id)||!holdMatchTx(p,t,products))return;
       const info=parseHoldNote(t.note);
       const sign=holdSign(t);
@@ -671,12 +747,27 @@ function holdingVals(){
     }
   });
   const baseGold=+(Number(h.goldAmt||0)).toFixed(2),baseFund=+(Number(h.fundAmt||0)).toFixed(2);
+  /* 累计理财收益：分类为「理财收益」的收入合计，按备注/分类归属到具体持仓；
+     收益率 = 累计收益 ÷（初始持仓金额 + 买入金额） */
+  const profitTx=tx.filter(t=>t.type==='income'&&t.cat==='理财收益');
+  const productProfits=products.map(()=>0);
+  let profitGold=0,profitFund=0;
+  profitTx.forEach(t=>{
+    const v=Number(t.amt||0);
+    let hit=-1;
+    products.forEach((p,i)=>{if(hit<0&&holdMatchTx(p,t,products))hit=i});
+    if(hit>=0){productProfits[hit]+=v;return}
+    if(/黄金|金条|贵金属|积存金|金价|金币|金饰/.test(String(t.note||'')))profitGold+=v;
+    else profitFund+=v;
+  });
+  const r2=n=>+n.toFixed(2);
   return {
     qty:+(Number(h.goldQty||0)+flowGoldQty).toFixed(2),
     gold:+(baseGold+flowGold).toFixed(2),
     fund:+(baseFund+flowFund).toFixed(2),
     baseGold,baseFund,flowGold:+flowGold.toFixed(2),flowFund:+flowFund.toFixed(2),flowGoldQty:+flowGoldQty.toFixed(2),
     buyGold:+buyGold.toFixed(2),sellGold:+sellGold.toFixed(2),buyFund:+buyFund.toFixed(2),sellFund:+sellFund.toFixed(2),
+    profitGold:r2(profitGold),profitFund:r2(profitFund),productProfits:productProfits.map(r2),
     base:h,products,productFlows:pFlows
   };
 }
@@ -721,12 +812,26 @@ function rOverview(){
   </div><div class="card"><h3>持仓速览</h3>${(()=>{
     const hidden=h.base.hidden||[];
     const nm=(k,def)=>(h.base.names&&h.base.names[k])||def;
-    const line=(name,init,qty,cur)=>`<div class="ov-hold"><div class="ov-hn">${name}</div><div class="ov-hg"><span>初始 ${money(init)}</span><span>数量 ${qty}</span><span>当前 <b style="color:var(--pri)">${money(cur)}</b></span></div></div>`;
+    const cardHTML=(name,init,qty,cur,profit,buy,auto)=>{
+      const den=+(init||0)+ +(buy||0),rr=den>0?profit/den*100:null;
+      const cls=profit>0?'up':(profit<0?'down':'');
+      return `<div class="ov-card" onclick="go('finance')">
+        <div class="ov-c-name">${name}${auto?'<span class="auto-tag">自动</span>':''}</div>
+        <div class="ov-c-cur">${money(cur)}</div>
+        <div class="ov-c-line"><span class="lb">初始</span><span>${money(init)}</span></div>
+        <div class="ov-c-line"><span class="lb">买入</span><span>${money(buy)}</span></div>
+        <div class="ov-c-line"><span class="lb">累计收益</span><b class="${cls}">${profit>0?'+':''}${money(profit)}</b></div>
+        <div class="ov-c-line"><span class="lb">收益率</span><b class="${cls}">${rr===null?'—':(profit>=0?'+':'')+rr.toFixed(2)+'%'}</b></div>
+      </div>`;
+    };
     let out='';
-    if(!hidden.includes('gold'))out+=line(nm('gold','🥇 贵金属'),h.baseGold,h.base.goldQty,h.gold);
-    if(!hidden.includes('fund'))out+=line(nm('fund','💼 理财'),h.baseFund,h.base.fundQty,h.fund);
-    (h.products||[]).forEach((p,i)=>{const f=h.productFlows[i]||{amt:0};out+=line(p.name,p.baseAmt||0,p.baseQty||0,+(+(p.baseAmt||0)+f.amt).toFixed(2))});
-    return out||'<div class="hint">暂无持仓</div>';
+    if(!hidden.includes('gold'))out+=cardHTML(nm('gold','🥇 贵金属'),h.baseGold,h.base.goldQty,h.gold,h.profitGold,h.buyGold,false);
+    if(!hidden.includes('fund'))out+=cardHTML(nm('fund','💼 理财'),h.baseFund,h.base.fundQty,h.fund,h.profitFund,h.buyFund,false);
+    (h.products||[]).forEach((p,i)=>{
+      const f=h.productFlows[i]||{amt:0,buy:0};
+      out+=cardHTML(p.name,p.baseAmt||0,p.baseQty||0,+(+(p.baseAmt||0)+f.amt).toFixed(2),h.productProfits[i]||0,f.buy||0,p.auto);
+    });
+    return out?`<div class="ov-cards">${out}</div>`:'<div class="hint">暂无持仓</div>';
   })()}</div>`+aiSectionHTML());
   bindAISection();
 }
@@ -758,7 +863,7 @@ function parseNL(text){
   const dn=parseDateNL(s),clean=dn.clean;
   const m=clean.match(/(?:¥|￥)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|块钱)/i)||clean.match(/(\d+(?:\.\d{1,2})?)/);
   const amt=m?parseFloat(m[1]):0;
-  const type=/工资|收入|收到|奖金|补贴|报销|退款|退回|退货|赚了|入账|发工资|发了|借入|还入|收回|向.{1,6}借|跟.{1,6}借|找.{1,6}借/.test(s)?'income':'expense';
+  const type=/工资|收入|收到|奖金|补贴|报销|退款|退回|退货|赚了|入账|发工资|发了|借入|还入|收回|向.{1,6}借|跟.{1,6}借|找.{1,6}借|理财收益|基金收益|收益到账|利息|分红/.test(s)?'income':'expense';
   let account=null;
   if(/微信|weixin/i.test(s))account='微信';
   else if(/支付宝|alipay|花呗/i.test(s))account='支付宝';
@@ -767,6 +872,7 @@ function parseNL(text){
   let cat=type==='income'?'工资':'其他支出';
   const rules=[
     [/退款|退回|退货|返还/,'退款'],
+    [/理财收益|基金收益|收益到账|利息|分红/,'理财收益'],
     [/其他收入|杂项收入/,'其他收入'],
     [/奖金|一次性/,'一次性收入'],
     [/补贴|报销/,'补贴'],
@@ -1172,29 +1278,36 @@ function rFinance(){
   };
   const mainName=(key,def)=>(h.base.names&&h.base.names[key])||def;
   // 图片布局：左列上=名称 / 下=初始持仓金额；右列上=持仓数量 / 下=当前持仓金额
-  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src,drillAttr)=>`<div class="hold-card"><div class="hold-grid">
+  // 累计收益 = 累计「理财收益」收入；收益率 = 累计收益 ÷（初始持仓金额 + 买入金额）
+  const profitHTML=(p,base,buy)=>{
+    const den=+(base||0)+ +(buy||0);
+    const rr=den>0?p/den*100:null;
+    return `<div class="hold-profit"><span>累计收益</span><b class="${p>0?'up':(p<0?'down':'')}">${p>0?'+':''}${money(p)}</b><span class="hp-rate ${p>0?'up':(p<0?'down':'')}">收益率 ${rr===null?'—':(p>=0?'+':'')+rr.toFixed(2)+'%'}</span></div>`;
+  };
+  const card=(nameHtml,initHtml,qtyHtml,curAmt,delHtml,src,drillAttr,profit,base,buy)=>`<div class="hold-card"><div class="hold-grid">
     <div class="hg-cell"><div class="hg-name">${nameHtml}</div></div>
     <div class="hg-cell r"><span class="hg-l">持仓数量</span>${qtyHtml}</div>
     <div class="hg-cell"><span class="hg-l">初始持仓金额</span>${initHtml}</div>
     <div class="hg-cell r"><span class="hg-l">当前持仓金额</span><span class="hg-v drill-link" ${drillAttr||''} title="点击查看该持仓全部统计明细">${money(curAmt)}</span></div>
-  </div>${src?`<div class="src">${src}</div>`:''}<div class="hold-foot">${delHtml}</div></div>`;
+  </div>${profitHTML(profit||0,base,buy)}${src?`<div class="src">${src}</div>`:''}<div class="hold-foot">${delHtml}</div></div>`;
   const nameMain=(k,def)=>`<span class="inline-name" data-renmain="${k}" title="点击修改名称">${mainName(k,def)}</span>`;
   let rows='';
+  let sumBase=0,sumBuy=0,sumProfit=0;
   // 主项：初始金额与数量均手动，当前金额 = 初始 + 明细分类净额
-  if(!hidden.includes('gold'))rows+=card(
+  if(!hidden.includes('gold')){rows+=card(
     nameMain('gold','🥇 贵金属'),
     `<span class="inline-num" data-einit="goldAmt" title="点击修改">${money(h.baseGold)}</span>`,
     `<span class="inline-num" data-eqty="goldQty" title="点击修改">${h.base.goldQty}</span>`,
     h.gold,
     `<button class="mini-btn danger" data-delhold="gold">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"');
-  if(!hidden.includes('fund'))rows+=card(
+    `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"',h.profitGold,h.baseGold,h.buyGold);sumBase+=h.baseGold;sumBuy+=h.buyGold;sumProfit+=h.profitGold}
+  if(!hidden.includes('fund')){rows+=card(
     nameMain('fund','💼 理财'),
     `<span class="inline-num" data-einit="fundAmt" title="点击修改">${money(h.baseFund)}</span>`,
     `<span class="inline-num" data-eqty="fundQty" title="点击修改">${h.base.fundQty}</span>`,
     h.fund,
     `<button class="mini-btn danger" data-delhold="fund">删除</button>`,
-    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"');
+    `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"',h.profitFund,h.baseFund,h.buyFund);sumBase+=h.baseFund;sumBuy+=h.buyFund;sumProfit+=h.profitFund}
   const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS,...INTERNAL_CATS];
   (h.products||[]).forEach((p,i)=>{
     const f=h.productFlows[i]||{amt:0,qty:0,buy:0,sell:0};
@@ -1204,10 +1317,16 @@ function rFinance(){
       `<span class="inline-num" data-pqty="${i}" title="点击修改">${p.baseQty||0}</span>`,
       +(+(p.baseAmt||0)+f.amt).toFixed(2),
       `<button class="mini-btn danger" data-delprod="${i}">删除</button>`,
-      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`);
+      `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`,h.productProfits[i]||0,p.baseAmt||0,f.buy||0);
+    sumBase+=Number(p.baseAmt||0);sumBuy+=Number(f.buy||0);sumProfit+=Number(h.productProfits[i]||0);
   });
-  page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
-    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入/转入/充值/投入」算买入（增加），「赎回/卖出/提取/取出/转出/提现/减仓」算卖出（减少）。备注没写动作词时按明细类型兜底（支出或互转=买入，收入=卖出）。小荷包等内部转入即使记成「不计收支」的互转，只要备注写了动作词或含持仓关键词，也会统计进来。明细变更后自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
+  const sumDen=sumBase+sumBuy,sumRate=sumDen>0?sumProfit/sumDen*100:null;
+  const sumHTML=(sumBase||sumBuy||sumProfit)?`<div class="fin-sum">
+    <div><span class="k">累计收益</span><b class="${sumProfit>0?'up':(sumProfit<0?'down':'')}">${sumProfit>0?'+':''}${money(sumProfit)}</b></div>
+    <div><span class="k">总收益率</span><b class="${sumProfit>0?'up':(sumProfit<0?'down':'')}">${sumRate===null?'—':(sumProfit>=0?'+':'')+sumRate.toFixed(2)+'%'}</b></div>
+  </div>`:'';
+  page(MODULES[6],`<div class="card"><h3>持仓</h3>${sumHTML}${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
+    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入/转入/充值/投入」算买入（增加），「赎回/卖出/提取/取出/转出/提现/减仓」算卖出（减少）。备注没写动作词时按明细类型兜底（支出或互转=买入，收入=卖出）。小荷包等内部转入即使记成「不计收支」的互转，只要备注写了动作词或含持仓关键词，也会统计进来。<br><b>累计收益</b> = 分类为「理财收益」的收入合计（记一笔选收入 → 分类「理财收益」，备注写持仓名即可归属到对应持仓）；<b>收益率 = 累计收益 ÷（初始持仓金额 + 买入金额）</b>。明细变更后自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
   $('content').querySelectorAll('[data-renmain]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.renmain,def=k==='gold'?'🥇 贵金属':'💼 理财';
     inlineRename(el,mainName(k,def),v=>{h.base.names=h.base.names||{};h.base.names[k]=v;save();render();toast('名称已修改')});
@@ -1978,23 +2097,88 @@ function bindAccBlock(prefix){
   setupTransferAcc(prefix);
   return sync;
 }
+/* 记一笔：现代记账 App 风格（类型 Tab / 分类图标网格 / 大字金额 / 紧凑元信息） */
+const TYPE_TABS=[['expense','支出'],['income','收入'],['transfer','不计收支'],['internal','内部划转']];
+function txCatGridHTML(type,sel){
+  return catsOf(type).map(c=>`<button type="button" class="cat-cell ${c===sel?'on':''}" data-cat="${escHtml(c)}"><span class="ce">${(CATS[c]||{}).e||'✨'}</span><span class="cn">${escHtml(c)}</span></button>`).join('');
+}
 $('fab').onclick=()=>{
   const accs=inBook(DB.accounts);
   const f0=accs[0]?accs[0].id:'',t0=accs[1]?accs[1].id:(accs[0]?accs[0].id:'');
-  openSheet(`<h3>记一笔</h3>
-    <div class="field"><label>类型</label><select id="adType"><option value="expense">支出</option><option value="income">收入</option><option value="transfer">不计收支</option><option value="internal">内部划转</option></select></div>
-    <div class="field"><label>金额</label><input id="adAmt" type="number" step="0.01" placeholder="0.00"></div>
-    <div class="field"><label>记账日期</label><input id="adDate" type="date" value="${dstr(new Date())}"></div>
-    <div class="field"><label>分类</label><select id="adCat">${EXP_CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
-    <div class="field"><label>备注</label><input id="adNote" placeholder="选填"></div>
-    ${accBlockHTML('ad',accs[0]?accs[0].id:'',f0,t0)}
-    <button class="btn add" id="adOk">保存</button><button class="close" onclick="closeSheet()">✕</button>`);
+  const firstCat=catsOf('expense')[0];
+  openSheet(`<div class="tx-head"><h3>记一笔</h3><button class="close" onclick="closeSheet()">✕</button></div>
+    <div class="tx-tabs" id="adTabs">${TYPE_TABS.map(([v,l])=>`<button type="button" class="tx-tab ${v==='expense'?'on':''}" data-t="${v}">${l}</button>`).join('')}</div>
+    <input type="hidden" id="adType" value="expense">
+    <div class="tx-amt-wrap"><input id="adAmt" class="tx-amt" type="number" step="0.01" inputmode="decimal" placeholder="0.00"><div class="tx-amt-tip">金额（元）</div></div>
+    <div class="tx-sec" id="adCatSec"><span>分类</span><span id="adCatName">${firstCat}</span></div>
+    <div class="tx-cat-grid" id="adCatGrid">${txCatGridHTML('expense',firstCat)}</div>
+    <select id="adCat" style="display:none">${catsOf('expense').map(c=>`<option>${c}</option>`).join('')}</select>
+    <div class="tx-meta">
+      <button type="button" class="tx-chip" data-meta="date">📅<span class="ct" id="adDateTxt">${dstr(new Date()).slice(5)}</span></button>
+      <button type="button" class="tx-chip" data-meta="acc">💳<span class="ct" id="adAccTxt">${accs[0]?escHtml(accs[0].name):'账户'}</span></button>
+      <button type="button" class="tx-chip" data-meta="note">📝<span class="ct" id="adNoteTxt">备注</span></button>
+    </div>
+    <div class="tx-panel" id="adMetaPanel" hidden>
+      <div data-view="date" hidden><div class="field"><label>记账日期</label><input id="adDate" type="date" value="${dstr(new Date())}"></div></div>
+      <div data-view="acc" hidden>${accBlockHTML('ad',accs[0]?accs[0].id:'',f0,t0)}</div>
+      <div data-view="note" hidden><div class="field"><label>备注</label><input id="adNote" placeholder="例如：午饭 / 买入基金"></div></div>
+    </div>
+    <button class="btn add" id="adOk">保存</button>`);
   const syncAcc=bindAccBlock('ad');
-  $('adType').onchange=()=>{
-    const t=$('adType').value;
-    $('adCat').innerHTML=catsOf(t).map(c=>`<option>${c}</option>`).join('');
-    syncAcc(t);
+  const $sheet=$('sheet');
+  // 账户 chip 文案
+  const updateAccTxt=v=>{
+    const chip=$sheet.querySelector('.tx-chip[data-meta="acc"]');
+    if(chip)chip.classList.toggle('wide',isDual(v));
+    if(isDual(v))$('adAccTxt').textContent=(accLabel($('adFrom').value)||'转出')+' → '+(accLabel($('adTo').value)||'转入');
+    else{
+      const id=$('adAcc').value;
+      $('adAccTxt').textContent=id==='__new__'?'新账户':(accLabel(id)||'账户');
+    }
   };
+  // 分类图标网格
+  const bindCats=()=>{
+    $('adCatGrid').querySelectorAll('[data-cat]').forEach(b=>{
+      b.onclick=()=>{
+        $('adCatGrid').querySelectorAll('.cat-cell').forEach(x=>x.classList.remove('on'));
+        b.classList.add('on');
+        $('adCat').value=b.dataset.cat;
+        $('adCatName').textContent=b.dataset.cat;
+      };
+    });
+  };
+  // 类型 Tab
+  const setType=v=>{
+    $('adType').value=v;
+    $sheet.querySelectorAll('.tx-tab').forEach(b=>b.classList.toggle('on',b.dataset.t===v));
+    const list=catsOf(v);
+    $('adCat').innerHTML=list.map(c=>`<option>${c}</option>`).join('');
+    $('adCatGrid').innerHTML=txCatGridHTML(v,list[0]);
+    $('adCatName').textContent=list[0];
+    $('adCatSec').style.display=v==='transfer'?'none':'';
+    $('adCatGrid').style.display=v==='transfer'?'none':'';
+    bindCats();syncAcc(v);updateAccTxt(v);
+  };
+  $sheet.querySelectorAll('.tx-tab').forEach(b=>b.onclick=()=>setType(b.dataset.t));
+  bindCats();
+  // 日期 / 账户 / 备注：一行紧凑小字，点击展开编辑
+  let metaView='';
+  const showMeta=v=>{
+    metaView=(metaView===v)?'':v;
+    $('adMetaPanel').hidden=!metaView;
+    $('adMetaPanel').querySelectorAll('[data-view]').forEach(d=>d.hidden=(d.dataset.view!==metaView));
+    $sheet.querySelectorAll('.tx-chip').forEach(c=>c.classList.toggle('on',c.dataset.meta===metaView));
+    if(metaView==='note')setTimeout(()=>{const el=$('adNote');if(el)el.focus()},80);
+  };
+  $sheet.querySelectorAll('.tx-chip').forEach(c=>c.onclick=()=>showMeta(c.dataset.meta));
+  $('adDate').onchange=()=>{$('adDateTxt').textContent=($('adDate').value||'').slice(5)||'日期'};
+  $('adNote').oninput=()=>{$('adNoteTxt').textContent=$('adNote').value.trim()||'备注'};
+  ['adAcc','adFrom','adTo'].forEach(id=>{
+    const el=$(id);if(!el)return;
+    const old=el.onchange;
+    el.onchange=e=>{if(old)old.call(el,e);updateAccTxt($('adType').value)};
+  });
+  setTimeout(()=>{const el=$('adAmt');if(el)el.focus()},120);
   $('adOk').onclick=()=>{
     const amt=parseFloat($('adAmt').value);if(!amt||amt<=0){toast('请输入有效金额');return}
     const type=$('adType').value,cat=$('adCat').value;
