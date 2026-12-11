@@ -247,16 +247,18 @@ input,select,textarea{outline:none}
 /* ===== 记一笔：现代记账 App 弹窗 ===== */
 .tx-head{display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:14px}
 .tx-head h3{margin:0}
+/* 宽屏时弹窗内容居中收窄，避免分类格被拉得过宽 */
+.tx-tabs,.tx-amt-wrap,.tx-cat-grid,.tx-meta,.tx-panel,.tx-sec,#adOk{max-width:430px;margin-left:auto;margin-right:auto}
 .tx-tabs{display:flex;gap:5px;background:rgba(255,255,255,.75);padding:4px;border-radius:var(--r-sm);box-shadow:var(--shSoft2);margin-bottom:16px}
 .tx-tab{flex:1;padding:9px 2px;border-radius:9px;font-size:12px;font-weight:700;color:var(--muted);transition:.18s;white-space:nowrap}
 .tx-tab.on{background:var(--grad);color:#fff;box-shadow:0 4px 12px rgba(255,125,171,.38)}
 .tx-tab:active{transform:scale(.96)}
-.tx-amt-wrap{text-align:center;margin:2px 0 18px}
+.tx-amt-wrap{text-align:center;margin:2px auto 18px}
 .tx-amt{width:100%;border:0;background:transparent;text-align:center;font-size:40px;font-weight:800;color:var(--ink);letter-spacing:.5px;padding:4px 0;line-height:1.15;-moz-appearance:textfield;appearance:textfield}
 .tx-amt::-webkit-outer-spin-button,.tx-amt::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .tx-amt::placeholder{color:rgba(169,141,156,.32);font-weight:700}
 .tx-amt-tip{font-size:10.5px;color:var(--muted);margin-top:3px}
-.tx-sec{display:flex;align-items:center;justify-content:space-between;margin:0 2px 9px}
+.tx-sec{display:flex;align-items:center;justify-content:space-between;margin:0 auto 9px}
 .tx-sec span{font-size:11px;color:var(--muted)}
 .tx-cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
 .cat-cell{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 2px;border-radius:var(--r-sm);background:rgba(255,255,255,.85);box-shadow:var(--shSoft2);transition:.16s;border:1.5px solid transparent}
