@@ -527,7 +527,7 @@ const HOLD_CATS=['理财','贵金属','存款'];
 function holdNameFromNote(note,cat){
   let v=String(note||'').trim();
   if(!v||v===cat)return '';
-  v=v.replace(/^(?:购买数量|赎回数量|提取数量|数量|金额|买入|购入|申购|定投|加仓|存入|赎回|卖出|提取|取出|减仓|转出|支付|消费|买|卖)[:\s]*/,'');
+  v=v.replace(/^(?:购买数量|赎回数量|提取数量|数量|金额|买入|购入|申购|定投|加仓|存入|转入|充值|投入|续存|赎回|卖出|提取|取出|转出|提现|取现|减仓|支付|消费|买|卖)[:\s]*/,'');
   v=v.replace(/(?:购买数量|赎回数量|提取数量|数量|金额)[^\d]{0,4}\d+(?:\.\d+)?\s*(?:克|份|股|张|个|元|块)?/g,' ');
   v=v.replace(/[¥￥]?\d+(?:\.\d+)?\s*(?:元|块|克|份|股|张|个)?/g,' ');
   v=v.replace(/[\s,，。·|｜:：;；()（）]/g,' ').trim();
@@ -540,7 +540,7 @@ function holdNameFromNote(note,cat){
    数量：优先显式字段（购买数量/赎回数量/提取数量/数量），其次「数字+克/份/股/张」 */
 /* 找到备注中最后一个动作词（买入类/卖出类），同位置时卖出优先 */
 function noteLastAction(s){
-  const buy=/(购买|买入|购入|申购|定投|加仓|存入|买)/g,sell=/(赎回|卖出|提取|取出|减仓|卖)/g;
+  const buy=/(购买|买入|购入|申购|定投|加仓|存入|转入|充值|投入|续存|买)/g,sell=/(赎回|卖出|提取|取出|转出|提现|取现|减仓|卖)/g;
   let best=null,m;
   while((m=buy.exec(s))!==null)best={i:m.index,len:m[0].length,act:1};
   while((m=sell.exec(s))!==null){if(!best||m.index>=best.i)best={i:m.index,len:m[0].length,act:-1}}
@@ -561,10 +561,13 @@ function parseHoldNote(note){
   return {action,qty};
 }
 function holdQtyFromNote(note){return parseHoldNote(note).qty}
-function holdMatchTx(p,t){
-  const note=String(t.note||''),kw=String(p.matchNote||'').trim();
+function holdMatchTx(p,t,products){
+  const note=String(t.note||''),kw=String(p.matchNote||'').trim(),cat=String(p.matchCat||'').trim();
   if(kw&&(note.includes(kw)||kw.includes(note)&&note.length>=2))return true;
-  return !!(p.matchCat&&!kw&&t.cat===p.matchCat);
+  if(!cat||t.cat!==cat)return false;
+  // 分类兜底：即使填了备注关键词也允许，但仅当没有其他持仓的关键词命中这笔明细，避免同类产品互相抢
+  const others=(products||[]).filter(x=>x!==p&&String(x.matchNote||'').trim());
+  return !others.some(x=>note.includes(String(x.matchNote).trim()));
 }
 /* 明细里出现理财类名称但持仓中没有 → 自动新增一条 */
 function autoDiscoverHoldings(h,tx){
@@ -581,6 +584,23 @@ function autoDiscoverHoldings(h,tx){
   });
   if(changed)save();
 }
+/* 持仓统计纳入：普通收支 + 写了买卖动作或含持仓关键词的互转
+   （小荷包/余额宝这类内部转入常被记成「不计收支」的互转，之前被完全排除，购买金额就统计不到） */
+function holdRelevantTx(){
+  const h=holdBag();
+  const kws=(h.products||[]).map(p=>String(p.matchNote||'').trim()).filter(Boolean);
+  return inBook(DB.tx).filter(t=>{
+    if(t.type==='expense'||t.type==='income')return true;
+    if(t.type!=='transfer')return false;
+    const note=String(t.note||'');
+    return !!noteLastAction(note)||kws.some(k=>note.includes(k));
+  }).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+}
+/* 买卖方向：备注动作词优先；支出或互转默认买入，收入默认卖出 */
+function holdSign(t){
+  const info=parseHoldNote(t.note);
+  return info.action!==0?info.action:(t.type==='income'?-1:1);
+}
 function holdingVals(){
   const h=holdBag();
   (h.products||[]).forEach(p=>{
@@ -589,16 +609,16 @@ function holdingVals(){
     if(!('matchNote' in p))p.matchNote='';
     if(!('matchCat' in p))p.matchCat='';
   });
-  const tx=inBook(DB.tx).filter(t=>t.type==='expense'||t.type==='income');
-  autoDiscoverHoldings(h,tx);
+  const tx=holdRelevantTx();
+  autoDiscoverHoldings(h,tx.filter(t=>t.type!=='transfer'));
   const used=new Set();
   const products=h.products||[];
   const pFlows=products.map(p=>{
     let amt=0,qty=0;
     tx.forEach(t=>{
-      if(used.has(t.id)||!holdMatchTx(p,t))return;
+      if(used.has(t.id)||!holdMatchTx(p,t,products))return;
       const info=parseHoldNote(t.note);
-      const sign=info.action!==0?info.action:(t.type==='expense'?1:-1);
+      const sign=holdSign(t);
       amt+=sign*Number(t.amt||0);
       if(info.qty)qty+=sign*info.qty;
       used.add(t.id);
@@ -609,7 +629,7 @@ function holdingVals(){
   tx.forEach(t=>{
     if(used.has(t.id))return;
     const info=parseHoldNote(t.note);
-    const sign=info.action!==0?info.action:(t.type==='expense'?1:-1);
+    const sign=holdSign(t);
     if(t.cat==='贵金属'){
       flowGold+=sign*Number(t.amt||0);
       if(info.qty)flowGoldQty+=sign*info.qty;
@@ -942,12 +962,12 @@ function accountDrillTx(a){
 /* 持仓明细：分配顺序与 holdingVals 保持一致（产品先匹配，主项吃剩余），避免重复或漏算 */
 function holdingDrillTx(kind,idx){
   const h=holdBag();
-  const tx=inBook(DB.tx).filter(t=>t.type==='expense'||t.type==='income').slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+  const tx=holdRelevantTx();
   const used=new Set(),products=h.products||[];
   const assigns={gold:[],fund:[],products:products.map(()=>[])};
   products.forEach((p,pi)=>{
     tx.forEach(t=>{
-      if(used.has(t.id)||!holdMatchTx(p,t))return;
+      if(used.has(t.id)||!holdMatchTx(p,t,products))return;
       assigns.products[pi].push(t);used.add(t.id);
     });
   });
@@ -961,10 +981,7 @@ function holdingDrillTx(kind,idx){
   return assigns.products[idx]||[];
 }
 /* 买卖方向与当前持仓金额计算同源 */
-function holdTxSign(t){
-  const info=parseHoldNote(t.note);
-  return info.action!==0?info.action:(t.type==='expense'?1:-1);
-}
+function holdTxSign(t){return holdSign(t)}
 function rDrill(){
   const isAcc=drill.kind==='account';
   const backMod=MODULES.find(m=>m.id===(isAcc?'account':'finance'))||MODULES[5];
@@ -1003,7 +1020,7 @@ function rDrill(){
     const qty=list.reduce((s,t)=>{const q=parseHoldNote(t.note).qty;return q?s+holdTxSign(t)*q:s},0);
     stats=[['明细笔数',list.length,''],['买入合计',money(buy),'p'],['卖出合计',money(sell),'r'],['明细数量净额',+qty.toFixed(2),''],['当前持仓金额',money(cur),'p']];
     tagFn=t=>`<span class="nl-tag" style="margin-left:6px">${holdTxSign(t)>0?'买入':'卖出'}</span>`;
-    note=initDesc+' = 当前 '+money(cur)+'。买入/卖出以备注动作词为准，未写动作词时支出算买入、收入算卖出。';
+    note=initDesc+' = 当前 '+money(cur)+'。买入/卖出以备注动作词为准，未写动作词时支出或互转算买入、收入算卖出。';
   }
   const statHTML=`<div class="grid2">${stats.map((s,i)=>`<div class="stat"${i===stats.length-1&&stats.length%2?' style="grid-column:span 2"':''}><div class="k">${s[0]}</div><div class="v ${s[2]}">${s[1]}</div></div>`).join('')}</div>`;
   const rows=list.map(t=>txRowHTML(t,tagFn(t))).join('')||'<div class="empty">暂无关联明细</div>';
@@ -1329,7 +1346,7 @@ function rFinance(){
       `当前持仓金额 = 初始 ${money(p.baseAmt||0)} ${f.amt>=0?'+':'−'} 明细净额 ${money(Math.abs(f.amt))}${p.matchNote?' · 备注「'+p.matchNote+'」':(p.matchCat?' · 分类「'+p.matchCat+'」':' · 未绑定明细')}`,`data-drillhold="prod" data-drillidx="${i}"`);
   });
   page(MODULES[6],`<div class="card"><h3>持仓</h3>${rows||'<div class="hint">暂无持仓，点击下方新增</div>'}<button class="btn add" id="newProduct" style="margin-top:6px">＋ 新增</button></div>
-    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入」算买入（增加），「赎回/卖出/提取/取出/减仓」算卖出（减少）。备注没写动作词时，才按明细类型兜底（支出=买入，收入=卖出）。明细变更后当前持仓金额自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
+    <div class="card"><h3>持仓怎么算</h3><div class="hint"><b>初始持仓金额</b>与<b>持仓数量</b>由你手动填写（点数字可修改）。<b>当前持仓金额 = 初始持仓金额 + 购买金额 − 赎回金额</b>：初始部分手动，购买与赎回由明细统计得出。买入还是赎回以<b>备注里的动作词</b>为准：「买入/购买/申购/定投/加仓/存入/转入/充值/投入」算买入（增加），「赎回/卖出/提取/取出/转出/提现/减仓」算卖出（减少）。备注没写动作词时按明细类型兜底（支出或互转=买入，收入=卖出）。小荷包等内部转入即使记成「不计收支」的互转，只要备注写了动作词或含持仓关键词，也会统计进来。明细变更后当前持仓金额自动实时更新；点名称、初始金额或数量可手动修改。</div></div>`);
   $('content').querySelectorAll('[data-renmain]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.renmain,def=k==='gold'?'🥇 贵金属':'💼 理财';
     inlineRename(el,mainName(k,def),v=>{h.base.names=h.base.names||{};h.base.names[k]=v;save();render();toast('名称已修改')});
