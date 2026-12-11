@@ -527,7 +527,7 @@ const HOLD_CATS=['理财','贵金属','存款'];
 function holdNameFromNote(note,cat){
   let v=String(note||'').trim();
   if(!v||v===cat)return '';
-  v=v.replace(/^(?:购买数量|赎回数量|提取数量|数量|金额|买入|购入|申购|定投|加仓|存入|转入|充值|投入|续存|赎回|卖出|提取|取出|转出|提现|取现|减仓|支付|消费|买|卖)[:\s]*/,'');
+  v=v.replace(/^(?:购买数量|赎回数量|提取数量|数量|金额|购买|买入|购入|申购|定投|加仓|存入|转入|充值|投入|续存|赎回|卖出|提取|取出|转出|提现|取现|减仓|支付|消费|买|卖)[:\s]*/,'');
   v=v.replace(/(?:购买数量|赎回数量|提取数量|数量|金额)[^\d]{0,4}\d+(?:\.\d+)?\s*(?:克|份|股|张|个|元|块)?/g,' ');
   v=v.replace(/[¥￥]?\d+(?:\.\d+)?\s*(?:元|块|克|份|股|张|个)?/g,' ');
   v=v.replace(/[\s,，。·|｜:：;；()（）]/g,' ').trim();
@@ -561,13 +561,35 @@ function parseHoldNote(note){
   return {action,qty};
 }
 function holdQtyFromNote(note){return parseHoldNote(note).qty}
+/* 明细归属：一笔明细只归一个持仓。
+   优先级：备注/关键词命中 > 分类兜底；当多个持仓都能命中同一笔时，
+   归给「名称/关键词最短且最贴合」的那个（手动建的短名产品优先于自动发现的宽泛产品），
+   避免宽泛的长名产品把短名产品的明细抢走，导致买入统计不到。 */
 function holdMatchTx(p,t,products){
   const note=String(t.note||''),kw=String(p.matchNote||'').trim(),cat=String(p.matchCat||'').trim(),nm=String(p.name||'').trim();
-  // 名称本身就是关键词：「小荷包」持仓应统计「购买小荷包理财」这类明细，不必依赖备注/分类是否填对
-  if(nm&&note.includes(nm))return true;
-  if(kw&&(note.includes(kw)||kw.includes(note)&&note.length>=2))return true;
+  const hitByName=!!(nm&&note.includes(nm));
+  const hitByKw=!!(kw&&(note.includes(kw)||kw.includes(note)&&note.length>=2));
+  if(hitByName||hitByKw){
+    // 若别的持仓也命中，则只有"本持仓是命中者里最贴切的"才认领，其余让出
+    const rivals=(products||[]).filter(x=>x!==p&&(()=>{
+      const xnm=String(x.name||'').trim(),xkw=String(x.matchNote||'').trim();
+      return (xnm&&note.includes(xnm))||(xkw&&(note.includes(xkw)||xkw.includes(note)&&note.length>=2));
+    })());
+    if(rivals.length){
+      const myKey=(hitByName?nm:kw);
+      const better=rivals.some(x=>{
+        const xnm=String(x.name||'').trim(),xkw=String(x.matchNote||'').trim(),xKey=xnm&&note.includes(xnm)?xnm:xkw;
+        // 更短且被备注包含的关键词更贴切；手动(非auto)优先于自动发现
+        if(xKey.length<myKey.length)return true;
+        if(xKey.length===myKey.length&&!x.auto&&p.auto)return true;
+        return false;
+      });
+      if(better)return false;
+    }
+    return true;
+  }
   if(!cat||t.cat!==cat)return false;
-  // 分类兜底：即使填了备注关键词也允许，但仅当没有其他持仓的关键词命中这笔明细，避免同类产品互相抢
+  // 分类兜底：仅当没有其他持仓的名称/关键词命中这笔明细时才认领，避免同类产品互相抢
   const others=(products||[]).filter(x=>x!==p&&(String(x.matchNote||'').trim()||String(x.name||'').trim()));
   return !others.some(x=>{const k=String(x.matchNote||'').trim()||String(x.name||'').trim();return note.includes(k)});
 }
