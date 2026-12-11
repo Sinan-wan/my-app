@@ -1502,7 +1502,7 @@ function rSettings(){
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn sec" id="billImpBtn" style="width:100%">导入账单并识别</button>
     <div class="btn-row"><button class="btn add" id="expData" style="flex:1">导出数据</button><button class="btn sec" id="impData" style="flex:1">导入数据</button></div>
-    <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV），自动识别消费明细并按交易单号或交易时间+金额去重；导出为完整 JSON 备份；导入数据会覆盖当前浏览器数据。</div></div>
+    <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV），自动识别消费明细，优先按交易订单号去重（同一时间、金额的不同订单分别计入）；导出为完整 JSON 备份；导入数据会覆盖当前浏览器数据。</div></div>
   <div class="card"><h3>关于数据</h3><div class="hint">登录并配置云端后数据可上传到你的 Supabase 云端实现跨设备同步；未登录时数据仅存本机浏览器 localStorage。各账本数据相互隔离。</div></div>`);
   $('foldCloud').onclick=cloudSheet;
   $('foldSql').onclick=sqlSheet;
@@ -1719,6 +1719,13 @@ function billFromRows(rows,src){
     if(!/时间|日期/.test(L)||!/金额/.test(L))continue;
     const parts=(rows[i]||[]).map(String);
     const find=(...kw)=>parts.findIndex(c=>kw.some(k=>c.includes(k)));
+    // 交易订单号：优先精确匹配「交易订单号/交易流水号」，并排除「商家订单号」等对方单号，
+    // 避免两笔同时间同金额的红包提现被当成同一笔
+    const findNo=()=>{
+      let k=parts.findIndex(c=>/交易订单号|交易流水号|交易编号|交易单号|交易号/.test(c));
+      if(k<0)k=parts.findIndex(c=>/订单号|流水号|单号/.test(c)&&!/商家订单|商户订单|退款单|对方单/.test(c));
+      return k;
+    };
     const c={
       date:find('交易时间','交易日期','日期','时间','记账日期'),
       amt:find('金额','发生额','交易金额','收支金额'),
@@ -1727,7 +1734,7 @@ function billFromRows(rows,src){
       party:find('交易对方','对方名称','收款方','付款方','对方'),
       kind:find('交易类型','业务类型','类型','交易分类'),
       acc:find('支付方式','收/付款方式','付款方式','账户','交易渠道'),
-      no:find('交易单号','交易流水号','订单号','流水号','交易号')
+      no:findNo()
     };
     if(c.date>=0&&c.amt>=0){headIdx=i;cols=c;break}
   }
@@ -1785,11 +1792,13 @@ async function billReadFile(file,onProgress){
   }
   throw new Error('不支持的文件格式（仅支持 Excel / CSV）');
 }
-/* 去重：交易单号 或 交易时间+金额（跨来源同一笔只保留一条） */
+/* 去重：交易订单号优先。有订单号时只按订单号判定——即使交易时间、金额完全相同，
+   不同订单号也算不同交易，各自计入；仅当没有订单号时，才用「日期+金额」兜底，
+   避免同一笔重复导入。 */
 function billDupKeys(d){
-  const keys=[];
   const no=String(d.tradeNo||d.tradeId||d.txNo||'').trim();
-  if(no&&no!=='/'&&no.length>=4)keys.push('no:'+no);
+  if(no&&no!=='/'&&no.length>=4)return ['no:'+no];
+  const keys=[];
   if(d.date&&d.amt&&+d.amt>0)keys.push('da:'+d.date+'|'+(+d.amt).toFixed(2));
   return keys;
 }
@@ -1829,7 +1838,7 @@ function billImportDialog(){
         billPreview=items;
         if(!items.length){st.className='ocr-status show err';st.textContent='未识别到有效明细，请确认文件包含日期与金额';return}
         const trN=items.filter(x=>x.type==='transfer').length;
-        st.className='ocr-status show';st.textContent=`✓ 识别到 ${items.length} 笔明细${trN?`（其中 ${trN} 笔为不计收支的互转）`:''}，请核对后导入（自动跳过重复）`;
+        st.className='ocr-status show';st.textContent=`✓ 识别到 ${items.length} 笔明细${trN?`（其中 ${trN} 笔为不计收支的互转）`:''}，请核对后导入（按交易订单号自动跳过重复）`;
         $('billResult').innerHTML=`<div class="hint" style="margin-top:10px">预览（最多显示 12 笔）：</div><div class="bill-prev">${items.slice(0,12).map((d,i)=>`<div class="bill-item"><span class="bi-d">${d.date}</span><span class="bi-n">${escHtml(d.note)}</span><span class="bi-c">${d.cat}</span><span class="bi-a ${d.type==='transfer'?'transfer':d.type}">${d.type==='transfer'?'⇄':(d.type==='income'?'+':'−')}${money(d.amt)}</span></div>`).join('')}</div>`;
         $('billImport').style.display='inline-block';$('billImport').textContent=`导入 ${items.length} 笔`;
       }).catch(err=>{
