@@ -279,9 +279,12 @@ const MODULES=[
   {id:'ai',name:'AI财富顾问',ava:2,sub:'智能洞察 · 你的专属财富小助手'},
   {id:'settings',name:'设置',ava:3,sub:'账号云端 · 数据备份与配置'}
 ];
-const EXP_CATS=['居住','购物','餐饮','日常','学习','娱乐','交通','理财','存款','贵金属','借出','还出','其他支出'];
+const EXP_CATS=['居住','购物','餐饮','日常','学习','娱乐','交通','借出','还出','其他支出'];
 const INC_CATS=['工资','一次性收入','补贴','退款','借入','还入','其他收入'];
 const TRANSFER_CATS=['互转'];
+/* 内部划转：账户间资金调拨，分类限定投资类；不计收支、余额此消彼长，同时计入理财持仓 */
+const INTERNAL_CATS=['理财','存款','贵金属'];
+const isDual=t=>t==='transfer'||t==='internal';
 const CATS={
   '居住':{c:'#f0a0b8',e:'🏠'},'购物':{c:'#f7b8cf',e:'🛍️'},'餐饮':{c:'#ffc9a3',e:'🍜'},'日常':{c:'#f3b8c8',e:'🧺'},'学习':{c:'#b8a8dc',e:'📚'},
   '娱乐':{c:'#a8c8e8',e:'🎮'},'交通':{c:'#a8d8c8',e:'🚕'},'理财':{c:'#e6c07a',e:'💼'},'存款':{c:'#d0b89a',e:'🏦'},
@@ -289,8 +292,8 @@ const CATS={
   '工资':{c:'#8fc9a8',e:'💰'},'一次性收入':{c:'#f0b8a0',e:'🎁'},'补贴':{c:'#b8c8e8',e:'🧾'},
   '退款':{c:'#a8d8c8',e:'↩️'},'借入':{c:'#b8a8d8',e:'📌'},'还入':{c:'#a0c8b8',e:'↙️'},'其他收入':{c:'#d8c8e8',e:'✨'}
 };
-const catsOf=t=>t==='income'?INC_CATS:(t==='transfer'?TRANSFER_CATS:EXP_CATS);
-const TYPE_LABEL={expense:'支出',income:'收入',transfer:'不计收支'};
+const catsOf=t=>t==='income'?INC_CATS:(t==='transfer'?TRANSFER_CATS:(t==='internal'?INTERNAL_CATS:EXP_CATS));
+const TYPE_LABEL={expense:'支出',income:'收入',transfer:'不计收支',internal:'内部划转'};
 
 /* ========== 数据 ========== */
 const KEY='lg_workbench_v5';
@@ -496,7 +499,7 @@ function moneyInBook(){const tx=inBook(DB.tx);let inc=0,exp=0;tx.forEach(t=>{if(
 function acctCurrent(a){
   let v=Number(a.initBalance||0);
   inBook(DB.tx).forEach(t=>{
-    if(t.type==='transfer'){
+    if(isDual(t.type)){
       if(t.fromId===a.id)v-=Number(t.amt||0);
       if(t.toId===a.id)v+=Number(t.amt||0);
       return;
@@ -608,13 +611,13 @@ function autoDiscoverHoldings(h,tx){
   });
   if(changed)save();
 }
-/* 持仓统计纳入：普通收支 + 写了买卖动作或含持仓关键词的互转
-   （小荷包/余额宝这类内部转入常被记成「不计收支」的互转，之前被完全排除，购买金额就统计不到） */
+/* 持仓统计纳入：普通收支 + 全部内部划转 + 写了买卖动作或含持仓关键词的互转
+   （内部划转的分类本就是理财/存款/贵金属，直接计入；小荷包这类互转则靠动作词/关键词识别） */
 function holdRelevantTx(){
   const h=holdBag();
   const kws=(h.products||[]).map(p=>String(p.matchNote||'').trim()).filter(Boolean);
   return inBook(DB.tx).filter(t=>{
-    if(t.type==='expense'||t.type==='income')return true;
+    if(t.type==='expense'||t.type==='income'||t.type==='internal')return true;
     if(t.type!=='transfer')return false;
     const note=String(t.note||'');
     return !!noteLastAction(note)||kws.some(k=>note.includes(k));
@@ -791,12 +794,13 @@ function parseNL(text){
 let nlLast=null;
 /* 单条明细的渲染（含「不计收支 · 互转」） */
 function txRowHTML(t,extraTag){
-  const isT=t.type==='transfer';
-  const ico=isT?'🔄':(CATS[t.cat]||CATS['其他支出']).e;
+  const isT=isDual(t.type);
+  const isI=t.type==='internal';
+  const ico=isT?(isI?'🔁':'🔄'):(CATS[t.cat]||CATS['其他支出']).e;
   let sub;
   if(isT){
     const f=t.fromName||'未设置',to=t.toName||'未设置';
-    sub=`${f} → ${to} · ${t.date}`;
+    sub=`${isI?'内部划转 · ':''}${f} → ${to} · ${t.date}`;
   }else{
     sub=`${t.cat} · ${t.date}${t.accountName?' · '+t.accountName:''}`;
   }
@@ -806,10 +810,10 @@ function txRowHTML(t,extraTag){
   return `<div class="row edit-row" data-edit="${t.id}" title="点击修改"><div class="ico">${ico}</div><div class="nm"><b>${t.note}</b><small>${sub}</small>${extraTag||''}</div>${amtHTML}<button class="mini-btn danger" data-deltx="${t.id}">删除</button></div>`;
 }
 /* ========== 明细下钻：点击账户/持仓的当前金额查看关联统计明细 ========== */
-/* 账户明细：普通收支按 accountId，互转按 fromId / toId */
+/* 账户明细：普通收支按 accountId，互转/内部划转按 fromId / toId */
 function accountDrillTx(a){
   return inBook(DB.tx).filter(t=>{
-    if(t.type==='transfer')return t.fromId===a.id||t.toId===a.id;
+    if(isDual(t.type))return t.fromId===a.id||t.toId===a.id;
     return t.accountId===a.id;
   }).slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
 }
@@ -847,10 +851,10 @@ function rDrill(){
     list=accountDrillTx(a);
     const inc=list.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amt||0),0);
     const exp=list.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amt||0),0);
-    const out=list.filter(t=>t.type==='transfer'&&t.fromId===a.id).reduce((s,t)=>s+Number(t.amt||0),0);
-    const into=list.filter(t=>t.type==='transfer'&&t.toId===a.id).reduce((s,t)=>s+Number(t.amt||0),0);
-    stats=[['期初金额',money(a.initBalance),''],['收入合计',money(inc),'p'],['支出合计',money(exp),'r'],['互转 转出/转入',money(out)+' / '+money(into),''],['当前金额',money(acctCurrent(a)),'p']];
-    note=`期初 ${money(a.initBalance)} + 收入 ${money(inc)} − 支出 ${money(exp)} − 互转转出 ${money(out)} + 互转转入 ${money(into)} = 当前 ${money(acctCurrent(a))}`;
+    const out=list.filter(t=>isDual(t.type)&&t.fromId===a.id).reduce((s,t)=>s+Number(t.amt||0),0);
+    const into=list.filter(t=>isDual(t.type)&&t.toId===a.id).reduce((s,t)=>s+Number(t.amt||0),0);
+    stats=[['期初金额',money(a.initBalance),''],['收入合计',money(inc),'p'],['支出合计',money(exp),'r'],['互转/划转 转出/转入',money(out)+' / '+money(into),''],['当前金额',money(acctCurrent(a)),'p']];
+    note=`期初 ${money(a.initBalance)} + 收入 ${money(inc)} − 支出 ${money(exp)} − 划转转出 ${money(out)} + 划转转入 ${money(into)} = 当前 ${money(acctCurrent(a))}`;
   }else{
     const h=holdBag(),w=drill.which,v=holdingVals();
     let cur,initDesc,baseAmt;
@@ -900,7 +904,7 @@ function rDetail(){
   const preview=nlLast?`<div style="margin-top:10px"><span class="nl-tag">${nlLast.type==='income'?'收入':'支出'}</span><span class="nl-tag">${nlLast.cat}</span><span class="nl-tag">${nlLast.account||'默认账户'}</span><span class="nl-tag">${money(nlLast.amt)}</span><span class="nl-tag">${nlLast.date}</span></div>`:'';
   page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" placeholder="说出或输入一句话记账"><button class="mini-btn mic" id="nlMic" title="语音输入识别">🎤</button><button class="mini-btn add" id="nlGo">记入</button></div><div class="voice-status" id="voiceStatus"></div><div class="hint" style="margin-top:6px">点 🎤 说出要记的账（如「昨天打车35块」「支付宝吃饭28元」），或直接输入，自动识别类型 / 分类 / 账户 / 金额 / 日期。</div>${preview}</div>
   <div class="card"><h3>时间筛选</h3>${rangePicker('detail')}<div class="btn-row" style="margin-top:6px"><button class="mini-btn sec" id="dtReset">清除时间筛选</button><button class="mini-btn danger" id="dtDelAll">🗑 一键删除明细</button></div><div class="hint" style="margin-top:6px">${RANGE.detail.s||'不限'} ~ ${RANGE.detail.e||'不限'}，共 ${tx.length} 笔。一键删除会清除所选时间范围内的全部明细；未选时间范围则清除当前账本全部明细。</div></div>
-  <div class="card"><div class="filters"><button class="${fltType==='all'?'on':''}" data-f="all">全部</button><button class="${fltType==='expense'?'on':''}" data-f="expense">支出</button><button class="${fltType==='income'?'on':''}" data-f="income">收入</button><button class="${fltType==='transfer'?'on':''}" data-f="transfer">不计收支</button></div>${list}</div>`);
+  <div class="card"><div class="filters"><button class="${fltType==='all'?'on':''}" data-f="all">全部</button><button class="${fltType==='expense'?'on':''}" data-f="expense">支出</button><button class="${fltType==='income'?'on':''}" data-f="income">收入</button><button class="${fltType==='transfer'?'on':''}" data-f="transfer">不计收支</button><button class="${fltType==='internal'?'on':''}" data-f="internal">内部划转</button></div>${list}</div>`);
   bindRange('detail');
   $('dtReset').onclick=()=>{RANGE.detail={s:'',e:''};rDetail()};
   $('dtDelAll').onclick=()=>{
@@ -972,12 +976,12 @@ function editTxDialog(id){
   const t=inBook(DB.tx).find(x=>x.id===id);
   if(!t){toast('记录不存在');return}
   const accs=inBook(DB.accounts);
-  const isT=t.type==='transfer';
+  const isT=isDual(t.type);
   const f0=t.fromId||(accs[0]?accs[0].id:'');
   const t0=t.toId||(accs[1]?accs[1].id:(accs[0]?accs[0].id:''));
   const catList=catsOf(t.type);
   openSheet(`<h3>修改明细</h3>
-    <div class="field"><label>类型</label><select id="edType"><option value="expense" ${t.type==='expense'?'selected':''}>支出</option><option value="income" ${t.type==='income'?'selected':''}>收入</option><option value="transfer" ${isT?'selected':''}>不计收支</option></select></div>
+    <div class="field"><label>类型</label><select id="edType"><option value="expense" ${t.type==='expense'?'selected':''}>支出</option><option value="income" ${t.type==='income'?'selected':''}>收入</option><option value="transfer" ${t.type==='transfer'?'selected':''}>不计收支</option><option value="internal" ${t.type==='internal'?'selected':''}>内部划转</option></select></div>
     <div class="field"><label>金额</label><input id="edAmt" type="number" step="0.01" value="${t.amt}"></div>
     <div class="field"><label>记账日期</label><input id="edDate" type="date" value="${t.date||dstr(new Date())}"></div>
     <div class="field"><label>分类</label><select id="edCat">${catList.map(c=>`<option ${c===t.cat?'selected':''}>${c}</option>`).join('')}</select></div>
@@ -987,7 +991,7 @@ function editTxDialog(id){
     <button class="close" onclick="closeSheet()">✕</button>`);
   const syncAcc=bindAccBlock('ed');
   syncAcc(t.type);
-  if(t.type!=='transfer'){
+  if(!isDual(t.type)){
     if(!accs.find(a=>a.id===t.accountId)&&t.accountName){
       $('edAcc').innerHTML+=`<option value="__keep" selected>${escHtml(t.accountName)}</option>`;
     }else if(!accs.length){
@@ -1001,8 +1005,8 @@ function editTxDialog(id){
     $('edCat').innerHTML=catsOf(v).map(c=>`<option>${c}</option>`).join('');
     syncAcc(v);
     $('edNewWrap').style.display='none';
-    // 从「不计收支」改为支出/收入时，默认沿用原转出账户，避免账户丢失
-    if(v!=='transfer'&&(!$('edAcc').value||$('edAcc').value==='__none')){
+    // 从「不计收支/内部划转」改为支出/收入时，默认沿用原转出账户，避免账户丢失
+    if(!isDual(v)&&(!$('edAcc').value||$('edAcc').value==='__none')){
       const from=$('edFrom').value;
       if(from&&from!=='__new__')$('edAcc').value=from;
     }
@@ -1013,11 +1017,11 @@ function editTxDialog(id){
     const type=$('edType').value,cat=$('edCat').value;
     const txDate=$('edDate').value||t.date||dstr(new Date());
     const note=$('edNote').value.trim()||(type==='transfer'?'互转':cat);
-    if(type==='transfer'){
+    if(isDual(type)){
       const fromId=$('edFrom').value,toId=$('edTo').value;
       if(!fromId||!toId||fromId==='__new__'||toId==='__new__'){toast('请选择转出与转入账户');return}
       if(fromId===toId){toast('转出与转入账户不能相同');return}
-      t.type='transfer';t.cat='互转';t.amt=+amt.toFixed(2);t.note=note;t.date=txDate;
+      t.type=type;t.cat=type==='internal'?cat:'互转';t.amt=+amt.toFixed(2);t.note=note;t.date=txDate;
       t.fromId=fromId;t.fromName=accLabel(fromId);t.toId=toId;t.toName=accLabel(toId);
       t.accountId='';t.accountName='';
       save();closeSheet();render();toast('明细已修改');return;
@@ -1191,7 +1195,7 @@ function rFinance(){
     h.fund,
     `<button class="mini-btn danger" data-delhold="fund">删除</button>`,
     `当前持仓金额 = 初始 ${money(h.baseFund)} ${h.flowFund>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowFund))}`,'data-drillhold="fund"');
-  const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS];
+  const allCats=[...EXP_CATS,...INC_CATS,...TRANSFER_CATS,...INTERNAL_CATS];
   (h.products||[]).forEach((p,i)=>{
     const f=h.productFlows[i]||{amt:0,qty:0,buy:0,sell:0};
     rows+=card(
@@ -1376,7 +1380,7 @@ function syncLoanFromTx(t){
 }
 /* 明细新增/编辑后调用：先撤销该明细此前的影响，再重新联动 */
 function reconcileLoanForTx(t){
-  if(!t||t.type==='transfer')return null;
+  if(!t||isDual(t.type))return null;
   undoLoanForTx(t);
   return syncLoanFromTx(t);
 }
@@ -1426,7 +1430,7 @@ function rCalendar(){
   $('content').querySelectorAll('.cal-d[data-d]').forEach(el=>el.onclick=()=>{
     $('content').querySelectorAll('.cal-d').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');
     const list=tx.filter(t=>t.date===el.dataset.d);
-    $('dayDetail').innerHTML=`<h3>${el.dataset.d} 流水</h3>`+(list.map(t=>`<div class="row"><div class="ico">${t.type==='transfer'?'🔄':(CATS[t.cat]||CATS['其他支出']).e}</div><div class="nm"><b>${t.note}</b><small>${t.type==='transfer'?`互转 · ${t.fromName||'未设置'} → ${t.toName||'未设置'}`:t.cat}</small></div><div class="amt ${t.type==='transfer'?'transfer':(t.type==='income'?'in':'out')}">${t.type==='transfer'?'⇄':(t.type==='income'?'+':'−')}${money(t.amt)}</div></div>`).join('')||'<div class="empty">当天暂无账目</div>');
+    $('dayDetail').innerHTML=`<h3>${el.dataset.d} 流水</h3>`+(list.map(t=>`<div class="row"><div class="ico">${isDual(t.type)?(t.type==='internal'?'🔁':'🔄'):(CATS[t.cat]||CATS['其他支出']).e}</div><div class="nm"><b>${t.note}</b><small>${isDual(t.type)?`${t.type==='internal'?'内部划转':'互转'} · ${t.fromName||'未设置'} → ${t.toName||'未设置'}`:t.cat}</small></div><div class="amt ${isDual(t.type)?'transfer':(t.type==='income'?'in':'out')}">${isDual(t.type)?'⇄':(t.type==='income'?'+':'−')}${money(t.amt)}</div></div>`).join('')||'<div class="empty">当天暂无账目</div>');
   });
 }
 
@@ -1957,15 +1961,18 @@ function accBlockHTML(prefix,accId,fromId,toId){
     <div id="${prefix}Trans" style="display:none">
       <div class="field"><label>转出账户</label><select id="${prefix}From">${accOptionsHtml(fromId)}</select></div>
       <div class="field"><label>转入账户</label><select id="${prefix}To">${accOptionsHtml(toId)}</select></div>
-      <div class="hint">转出账户金额减少、转入账户金额增加；该笔不计入收入与支出统计。</div>
+      <div class="hint" id="${prefix}TransHint">转出账户金额减少、转入账户金额增加；该笔不计入收入与支出统计。</div>
     </div>`;
 }
 function bindAccBlock(prefix){
-  const single=$(prefix+'Single'),trans=$(prefix+'Trans'),one=$(prefix+'Acc');
+  const single=$(prefix+'Single'),trans=$(prefix+'Trans'),one=$(prefix+'Acc'),hint=$(prefix+'TransHint');
   const sync=t=>{
-    const isT=t==='transfer';
+    const isT=isDual(t);
     single.style.display=isT?'none':'block';
     trans.style.display=isT?'block':'none';
+    if(hint)hint.textContent=t==='internal'
+      ?'转出账户金额减少、转入账户金额增加；该笔不计入收支，但会按分类计入理财持仓（买入用"买入/购买"等备注，赎回用"赎回/卖出"）。'
+      :'转出账户金额减少、转入账户金额增加；该笔不计入收入与支出统计。';
   };
   one.onchange=()=>{$(prefix+'NewWrap').style.display=one.value==='__new__'?'block':'none'};
   setupTransferAcc(prefix);
@@ -1975,7 +1982,7 @@ $('fab').onclick=()=>{
   const accs=inBook(DB.accounts);
   const f0=accs[0]?accs[0].id:'',t0=accs[1]?accs[1].id:(accs[0]?accs[0].id:'');
   openSheet(`<h3>记一笔</h3>
-    <div class="field"><label>类型</label><select id="adType"><option value="expense">支出</option><option value="income">收入</option><option value="transfer">不计收支</option></select></div>
+    <div class="field"><label>类型</label><select id="adType"><option value="expense">支出</option><option value="income">收入</option><option value="transfer">不计收支</option><option value="internal">内部划转</option></select></div>
     <div class="field"><label>金额</label><input id="adAmt" type="number" step="0.01" placeholder="0.00"></div>
     <div class="field"><label>记账日期</label><input id="adDate" type="date" value="${dstr(new Date())}"></div>
     <div class="field"><label>分类</label><select id="adCat">${EXP_CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
@@ -1993,12 +2000,12 @@ $('fab').onclick=()=>{
     const type=$('adType').value,cat=$('adCat').value;
     const txDate=$('adDate').value||dstr(new Date());
     const note=$('adNote').value.trim()||(type==='transfer'?'互转':cat);
-    if(type==='transfer'){
+    if(isDual(type)){
       const fromId=$('adFrom').value,toId=$('adTo').value;
       if(!fromId||!toId||fromId==='__new__'||toId==='__new__'){toast('请选择转出与转入账户');return}
       if(fromId===toId){toast('转出与转入账户不能相同');return}
-      DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type:'transfer',cat:'互转',note,amt:+amt.toFixed(2),date:txDate,fromId,fromName:accLabel(fromId),toId,toName:accLabel(toId),accountId:'',accountName:''});
-      save();closeSheet();toast('已记互转：'+accLabel(fromId)+' → '+accLabel(toId));render();return;
+      DB.tx.unshift({id:bid()+'-t'+Date.now(),bookId:bid(),type,cat:type==='internal'?cat:'互转',note,amt:+amt.toFixed(2),date:txDate,fromId,fromName:accLabel(fromId),toId,toName:accLabel(toId),accountId:'',accountName:''});
+      save();closeSheet();toast('已记'+(type==='internal'?'内部划转':'互转')+'：'+accLabel(fromId)+' → '+accLabel(toId));render();return;
     }
     let accId=$('adAcc').value,accName='';
     if(accId==='__new__'){const nm=$('adNewAcc').value.trim();if(!nm){toast('请输入新账户名称');return}const na={id:bid()+'-a'+Date.now(),bookId:bid(),name:nm,type:'bank',initBalance:0};DB.accounts.push(na);accId=na.id;accName=nm}
