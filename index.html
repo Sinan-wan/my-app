@@ -794,181 +794,6 @@ function parseNL(text){
   if(type==='expense'&&!EXP_CATS.includes(cat))cat='其他支出';
   return {type,cat,amt,account,date:dn.date,note:s};
 }
-/* 支付截图 OCR 文本解析（微信/支付宝/银行交易详情）
-   要点：OCR 常把 ¥ 识别成 #、中文间夹空格；大字金额可能漏识别；
-   页面含余额、分项付款、订单号、时间等大量干扰数字。 */
-function parseReceipt(ocrText){
-  let raw=String(ocrText||'');
-  const clean=raw
-    .replace(/[¥￥#﹩]/g,'¥')                       // ¥ 的常见 OCR 误识别
-    .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g,'$1$2')  // 合并中文间空格
-    .replace(/[ \t]+/g,' ').trim();
-  const flat=clean.replace(/\s+/g,'');
-  const p=parseNL(clean);
-
-  /* ---- 日期：支持 2026-12-05 / 2026年12月08日 / 12月8日 ---- */
-  let date='';
-  let m=flat.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})[日号]?/);
-  if(m){
-    const y=+m[1],mo=+m[2],da=+m[3];
-    if(mo>=1&&mo<=12&&da>=1&&da<=31)date=`${y}-${String(mo).padStart(2,'0')}-${String(da).padStart(2,'0')}`;
-  }
-  if(!date){const dn=parseDateNL(clean);date=dn.date}
-
-  /* ---- 金额：收集所有两位小数金额，按上下文分类 ----
-     截图大字金额常带负号「−¥22.09」「-#24.66」（¥ 被识别成 #）；
-     组合支付时页面只列分项「零钱¥10.33 / 零钱通¥11.76」「余额宝8.73 / 招行卡17.17」，
-     此时分项求和≈主金额；「余额¥22.29」是账户余额须排除。 */
-  const found=[];let mm;
-  const reAll=/(\d{1,6}\.\d{2})/g;
-  while((mm=reAll.exec(flat))){
-    const v=parseFloat(mm[1]);
-    if(v<=0||v>=100000)continue;
-    const before=flat.slice(Math.max(0,mm.index-10),mm.index).replace(/[¥\s]/g,'');
-    const after=flat.slice(mm.index+mm[1].length,mm.index+mm[1].length+3);
-    let w=10,isPart=false,isMain=false;
-    if(/[-−—]$/.test(before)||/^[-−—¥]?$/.test(after)||/[-−—]¥?$/.test(before)){w=100;isMain=true} // 负号主金额
-    else if(/(?:支付金额|实付|合计|交易金额|订单金额|金额)$/.test(before)){w=80;isMain=true}
-    else if(/(?:余额)$/.test(before)){w=-100}                    // 账户余额，排除
-    else if(/(?:付款|零钱|余额宝|卡[（(]?\d{0,6}[)）]?|支付)$/.test(before)){w=30;isPart=true} // 分项
-    else if(/20\d{2}[-/.]/.test(before)||/^[月日号]/.test(after)){w=-50} // 日期片段
-    found.push({v,w,isPart,isMain,idx:mm.index});
-  }
-  let amt=0;
-  const mains=found.filter(x=>x.w>=80);
-  const parts=found.filter(x=>x.isPart&&x.w>0);
-  if(mains.length){
-    mains.sort((a,b)=>b.w-a.w||b.v-a.v);
-    amt=mains[0].v;
-  }else if(parts.length){
-    amt=+parts.reduce((a,b)=>a+b.v,0).toFixed(2);
-  }else{
-    const cands=found.filter(x=>x.w>0).sort((a,b)=>b.w-a.w||b.v-a.v);
-    if(cands.length)amt=cands[0].v;
-  }
-
-  /* ---- 账户：按支付方式判断（基于无空格串，避免 OCR 拆字） ---- */
-  let account=null;
-  if(/零钱|微信|weixin/i.test(flat))account='微信';
-  else if(/支付宝|余额宝|花呗|alipay|网联协议支付/i.test(flat))account='支付宝';
-  else if(/银行|储蓄卡|银行卡|一卡通|卡号|招商|工商|建设/i.test(flat))account='银行';
-
-  /* ---- 商户标题：取商品说明/摘要/备注 ---- */
-  let merchant='';
-  const mg=flat.match(/(?:商品说明|商品|商户名称|收款方全称|摘要|备注)[:：]?([\u4e00-\u9fa5A-Za-z0-9()（）·\-]{2,24})/);
-  if(mg)merchant=mg[1].replace(/[-—]?美团App.*$/,'').trim();
-  // 已知品牌兜底
-  const brand=(()=>{
-    const bs=[['夸父炸串','夸父炸串'],['袁记云饺','袁记云饺'],['美团外卖','美团外卖'],
-      ['嘀嘀','滴滴出行'],['滴滴','滴滴出行'],['美团','美团'],['饿了么','饿了么'],
-      ['财付通','财付通支付'],['星巴克','星巴克'],['瑞幸','瑞幸咖啡']];
-    for(const [k,v] of bs)if(flat.includes(k))return v;
-    return '';
-  })();
-  if(merchant&&merchant.length>16)merchant='';
-  if(!merchant&&brand)merchant=brand;
-
-  /* ---- 分类：商户/品类关键词（基于无空格串） ---- */
-  let cat='其他支出';
-  const merchantRules=[
-    [/美团|饿了么|外卖|餐饮|美食|饭店|餐厅|炸串|云饺|火锅|奶茶|咖啡|超市|便利店|饮水/,'餐饮'],
-    [/淘宝|京东|拼多多|天猫|购物|商场|服饰|衣/,'购物'],
-    [/嘀嘀|滴滴|打车|地铁|公交|加油|高铁|机票|12306|出行/,'交通'],
-    [/电影|影院|游戏|KTV|旅游/,'娱乐'],
-    [/房租|物业|水电|电费|燃气/,'居住'],
-    [/书店|图书|网课|培训|教育/,'学习']
-  ];
-  for(const [re,c] of merchantRules){if(re.test(flat)){cat=c;break}}
-
-  /* ---- 方向：明确的收款/退款才算收入（排除「收款方全称」等非流水字段） ---- */
-  const income=/(?:退款成功|已退款|收款成功|入账|收到转账|转入|返还到|退回给我)/.test(flat)
-    &&!/支付成功|交易成功|付款成功|支付时间|收款方全称/.test(flat);
-  p.type=income?'income':'expense';
-  if(income&&!INC_CATS.includes(cat))cat='一次性收入';
-  if(!income&&!EXP_CATS.includes(cat))cat='其他支出';
-  p.cat=cat;
-  p.amt=amt;
-  p.date=date;
-  if(account)p.account=account;
-  p.note=merchant||brand||clean.slice(0,30)||'支付截图';
-  return p;
-}
-/* Tesseract.js 按需加载（首次识别才下载，不阻塞页面）；多 CDN 回退 */
-let _tess=null,_tessLoading=null;
-function loadTesseract(){
-  if(window.Tesseract)return Promise.resolve(window.Tesseract);
-  if(_tessLoading)return _tessLoading;
-  const CDNS=[
-    'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
-    'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.0/tesseract.min.js'
-  ];
-  _tessLoading=new Promise((resolve,reject)=>{
-    let i=0;
-    const tryNext=()=>{
-      if(window.Tesseract){resolve(window.Tesseract);return}
-      if(i>=CDNS.length){reject(new Error('识别引擎加载失败，请检查网络后重试'));return}
-      const s=document.createElement('script');
-      s.src=CDNS[i++];
-      s.onload=()=>window.Tesseract?resolve(window.Tesseract):tryNext();
-      s.onerror=()=>{s.remove();tryNext()};
-      document.head.appendChild(s);
-    };
-    tryNext();
-  });
-  return _tessLoading;
-}
-/* 图片预处理：放大 + 灰度 + 自动对比度，提升手机截图（细字/浅色）识别率 */
-function preprocessImage(file){
-  return new Promise(resolve=>{
-    const img=new Image();
-    img.onload=()=>{
-      try{
-        const scale=Math.min(3,Math.max(2,1600/Math.max(img.width,1)));
-        const cv=document.createElement('canvas');
-        cv.width=Math.round(img.width*scale);cv.height=Math.round(img.height*scale);
-        const ctx=cv.getContext('2d',{willReadFrequently:true});
-        ctx.drawImage(img,0,0,cv.width,cv.height);
-        const d=ctx.getImageData(0,0,cv.width,cv.height),p=d.data;
-        // 灰度 + 拉伸对比度
-        let mn=255,mx=0;
-        const lum=[];
-        for(let i=0;i<p.length;i+=4){
-          const g=Math.round(p[i]*0.299+p[i+1]*0.587+p[i+2]*0.114);
-          lum.push(g);if(g<mn)mn=g;if(g>mx)mx=g;
-        }
-        const range=Math.max(1,mx-mn);
-        for(let i=0,j=0;i<p.length;i+=4,j++){
-          let g=Math.round((lum[j]-mn)*255/range);
-          // 轻度二值化，保留中间调
-          g=g<110?0:(g>200?255:g);
-          p[i]=p[i+1]=p[i+2]=g;
-        }
-        ctx.putImageData(d,0,0);
-        resolve(cv);
-      }catch(e){resolve(file)}
-    };
-    img.onerror=()=>resolve(file);
-    img.src=URL.createObjectURL(file);
-  });
-}
-async function recognizeImage(file,onProgress){
-  const T=await loadTesseract();
-  const worker=await T.createWorker('chi_sim+eng',1,{
-    logger:m=>{if(onProgress&&m&&m.status)onProgress(m.progress||0,m.status)}
-  });
-  try{
-    let input=file;
-    try{input=await preprocessImage(file)}catch(e){}
-    let out='';
-    try{const r=await worker.recognize(input);out=(r&&r.data&&r.data.text)||''}catch(e){}
-    // 预处理结果为空则回退原图再试
-    if(!out||!out.trim()){
-      try{const r=await worker.recognize(file);out=(r&&r.data&&r.data.text)||''}catch(e){}
-    }
-    return out;
-  }finally{await worker.terminate()}
-}
 let nlLast=null;
 /* 单条明细的渲染（含「不计收支 · 互转」） */
 function txRowHTML(t,extraTag){
@@ -1677,7 +1502,7 @@ function rSettings(){
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn sec" id="billImpBtn" style="width:100%">导入账单并识别</button>
     <div class="btn-row"><button class="btn add" id="expData" style="flex:1">导出数据</button><button class="btn sec" id="impData" style="flex:1">导入数据</button></div>
-    <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV / PDF / 图片），自动识别消费明细并按交易单号或交易时间+金额去重；导出为完整 JSON 备份；导入数据会覆盖当前浏览器数据。</div></div>
+    <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV），自动识别消费明细并按交易单号或交易时间+金额去重；导出为完整 JSON 备份；导入数据会覆盖当前浏览器数据。</div></div>
   <div class="card"><h3>关于数据</h3><div class="hint">登录并配置云端后数据可上传到你的 Supabase 云端实现跨设备同步；未登录时数据仅存本机浏览器 localStorage。各账本数据相互隔离。</div></div>`);
   $('foldCloud').onclick=cloudSheet;
   $('foldSql').onclick=sqlSheet;
@@ -1739,13 +1564,11 @@ function importData(){
   };
   inp.click();
 }
-/* ===== 账单导入：微信/支付宝 Excel·CSV、银行 PDF、图片 OCR ===== */
+/* ===== 账单导入：微信/支付宝 Excel·CSV ===== */
 function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 const LIB_SRC={
-  xlsx:['https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js','https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'],
-  pdf:['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js']
+  xlsx:['https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js','https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js']
 };
-const PDF_WORKERS=['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'];
 let _libProm={};
 function _injectScript(url){
   return new Promise((res,rej)=>{
@@ -1756,12 +1579,11 @@ function _injectScript(url){
 }
 function loadLib(key){
   if(key==='xlsx'&&window.XLSX)return Promise.resolve();
-  if(key==='pdf'&&(window.pdfjsLib||window.pdfjs))return Promise.resolve();
   if(_libProm[key])return _libProm[key];
   _libProm[key]=(async()=>{
     let lastErr;
     for(const url of LIB_SRC[key]){
-      try{await _injectScript(url);if(key==='xlsx'&&window.XLSX)return;if(key==='pdf'&&(window.pdfjsLib||window.pdfjs))return}
+      try{await _injectScript(url);if(key==='xlsx'&&window.XLSX)return}
       catch(e){lastErr=e}
     }
     _libProm[key]=null;
@@ -1942,7 +1764,7 @@ function billFromRows(rows,src){
   }
   return out;
 }
-/* 读取文件为文本行或二维数组 */
+/* 读取文件为二维数组（仅 Excel / CSV） */
 async function billReadFile(file,onProgress){
   const name=(file.name||'').toLowerCase(),buf=await file.arrayBuffer();
   if(/\.(xlsx|xls|csv|txt)$/.test(name)||file.type==='text/csv'){
@@ -1961,50 +1783,7 @@ async function billReadFile(file,onProgress){
     const rows=XLSX.utils.sheet_to_json(sh,{header:1,defval:'',blankrows:false,raw:true});
     return {rows};
   }
-  if(/\.pdf$/.test(name)||file.type==='application/pdf'){
-    await loadLib('pdf');
-    const pdfjs=window.pdfjsLib||window.pdfjs;
-    if(!pdfjs)throw new Error('PDF 组件加载失败');
-    if(pdfjs.GlobalWorkerOptions)pdfjs.GlobalWorkerOptions.workerSrc=PDF_WORKERS[0];
-    const doc=await pdfjs.getDocument({
-      data:new Uint8Array(buf),
-      cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
-      cMapPacked:true,
-      useSystemFonts:true
-    }).promise;
-    let all=[];
-    for(let i=1;i<=doc.numPages;i++){
-      if(onProgress)onProgress(i/doc.numPages,`正在读取 PDF 第 ${i}/${doc.numPages} 页`);
-      const page=await doc.getPage(i);
-      const tc=await page.getTextContent();
-      let line='',lastY=null;
-      tc.items.forEach(it=>{
-        const y=it.transform&&it.transform[5];
-        if(lastY!==null&&y!=null&&Math.abs(y-lastY)>3){if(line.trim())all.push(line.trim());line=''}
-        line+=(it.str||'')+' ';if(y!=null)lastY=y;
-      });
-      if(line.trim())all.push(line.trim());
-    }
-    const text=all.join('\n');
-    if(text.replace(/[\s\W]/g,'').length<20){
-      if(onProgress)onProgress(0,'PDF 无文字层，正在转为图片识别…');
-      // 扫描版 PDF：渲染首页为图片后 OCR
-      const page=await doc.getPage(1);
-      const vp=page.getViewport({scale:1.6});
-      const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
-      await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
-      const blob=await new Promise(res=>cv.toBlob(res,'image/png'));
-      const ocrText=await recognizeImage(blob,onProgress);
-      return {lines:(ocrText||'').split(/\r?\n/).filter(s=>s.trim())};
-    }
-    return {lines:all.filter(s=>s.trim())};
-  }
-  if(/^image\//.test(file.type)||/\.(png|jpe?g|webp|bmp|gif)$/.test(name)){
-    if(onProgress)onProgress(0,'正在识别账单图片…');
-    const text=await recognizeImage(file,onProgress);
-    return {lines:(text||'').split(/\r?\n/).filter(s=>s.trim())};
-  }
-  throw new Error('不支持的文件格式（支持 Excel/CSV/PDF/图片）');
+  throw new Error('不支持的文件格式（仅支持 Excel / CSV）');
 }
 /* 去重：交易单号 或 交易时间+金额（跨来源同一笔只保留一条） */
 function billDupKeys(d){
@@ -2027,10 +1806,10 @@ function ensureImportAcc(name){
 }
 function billImportDialog(){
   openSheet(`<h3>导入账单 · 自动识别消费明细</h3>
-    <div class="hint" style="margin-bottom:10px">支持微信 / 支付宝账单（Excel、CSV、PDF）、银行卡账单（PDF），以及账单截图（图片）。文件仅在浏览器本地解析，不会上传。</div>
+    <div class="hint" style="margin-bottom:10px">支持微信 / 支付宝 / 银行卡账单（Excel、CSV）。文件仅在浏览器本地解析，不会上传。</div>
     <div class="hint" style="margin-bottom:10px">账单中「不计收支 / 中性」的转账会记为「互转」（不计入收支统计）。明细中的账户、转出账户、转入账户若尚未存在，导入时会自动在「账户」模块中新建，并按明细实时更新余额。</div>
     <div class="field"><label>账单来源</label><select id="billSrc"><option value="auto">自动识别</option><option value="wechat">微信支付</option><option value="alipay">支付宝</option><option value="bank">银行卡</option></select></div>
-    <div class="field"><label>选择账单文件</label><input type="file" id="billFile" accept=".xlsx,.xls,.csv,.txt,.pdf,image/*"></div>
+    <div class="field"><label>选择账单文件</label><input type="file" id="billFile" accept=".xlsx,.xls,.csv,.txt"></div>
     <div class="btn-row"><button class="btn add" id="billGo">🔍 识别明细</button><button class="btn sec" id="billImport" style="display:none">导入</button></div>
     <div class="ocr-status" id="billStatus"></div>
     <div id="billResult"></div>
@@ -2048,7 +1827,7 @@ function billImportDialog(){
         if(src==='auto')src=billDetectSource(res);
         const items=res.rows?billFromRows(res.rows,src):billFromLines(res.lines||[],src);
         billPreview=items;
-        if(!items.length){st.className='ocr-status show err';st.textContent='未识别到有效明细，请确认文件包含日期与金额，或改用图片导入';return}
+        if(!items.length){st.className='ocr-status show err';st.textContent='未识别到有效明细，请确认文件包含日期与金额';return}
         const trN=items.filter(x=>x.type==='transfer').length;
         st.className='ocr-status show';st.textContent=`✓ 识别到 ${items.length} 笔明细${trN?`（其中 ${trN} 笔为不计收支的互转）`:''}，请核对后导入（自动跳过重复）`;
         $('billResult').innerHTML=`<div class="hint" style="margin-top:10px">预览（最多显示 12 笔）：</div><div class="bill-prev">${items.slice(0,12).map((d,i)=>`<div class="bill-item"><span class="bi-d">${d.date}</span><span class="bi-n">${escHtml(d.note)}</span><span class="bi-c">${d.cat}</span><span class="bi-a ${d.type==='transfer'?'transfer':d.type}">${d.type==='transfer'?'⇄':(d.type==='income'?'+':'−')}${money(d.amt)}</span></div>`).join('')}</div>`;
