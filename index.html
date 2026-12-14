@@ -57,8 +57,17 @@ input,select,textarea{outline:none}
 .side-account{border-top:1px solid var(--line);padding:10px 4px 0;margin-top:6px;font-size:11px;color:var(--muted);line-height:1.6;cursor:pointer;text-align:center}
 .side-account .u{color:var(--pri);font-weight:700;word-break:break-all}
 .content{padding:20px 14px 120px;max-width:760px;margin:0 auto}
-/* 手机端顶部横向导航（桌面隐藏，手机显示） */
-.mobile-nav{display:none}
+/* 抽屉菜单：汉堡按钮 / 遮罩 / 关闭按钮（默认隐藏，仅手机端启用） */
+.hamburger{display:none;position:fixed;top:16px;left:14px;width:42px;height:42px;border-radius:13px;
+  align-items:center;justify-content:center;z-index:210;color:#fff;
+  background:linear-gradient(135deg,#85B4E1,#34D399);box-shadow:0 4px 14px rgba(133,180,225,.45)}
+.hamburger svg{width:22px;height:22px}
+.hamburger:active{transform:scale(.94)}
+.drawer-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:209}
+.drawer-overlay.show{display:block}
+.drawer-close{display:none;position:absolute;right:10px;top:15px;font-size:20px;line-height:1;
+  color:var(--muted);padding:4px 8px;border-radius:9px}
+.drawer-close:hover{background:rgba(140,160,179,.14)}
 
 /* Banner */
 .banner{position:relative;overflow:hidden;border-radius:var(--r);background:#fff;
@@ -235,8 +244,8 @@ input,select,textarea{outline:none}
 .cal-d[data-d]:hover{background:#F0F7FF}
 .cal-d.other{opacity:.25}
 .cal-d.sel{background:#E0F0FF;color:var(--pri);font-weight:800}
-.cal-dot{width:5px;height:5px;border-radius:50%;background:var(--green);margin-top:3px;display:block}
-.cal-dot.ex{background:var(--pri)}
+.cal-net{font-size:9px;margin-top:2px;line-height:1;white-space:nowrap;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cal-net.up{color:var(--red)} .cal-net.down{color:var(--green)}
 
 /* 折叠面板标题 */
 .fold-title{cursor:pointer;justify-content:flex-start}
@@ -391,40 +400,24 @@ input,select,textarea{outline:none}
   .cat-list{grid-template-columns:1fr 1fr}
 }
 
-/* ===== 手机端：隐藏侧边栏、主区占满宽度、卡片单列、数字自适应、禁止横向滚动 ===== */
+/* ===== 手机端：抽屉式汉堡菜单（侧栏默认移出屏幕左侧，.open 滑入） ===== */
 @media(max-width:768px){
-  html,body{width:100%;max-width:100%;overflow-x:hidden}
-  /* 1) 隐藏左侧导航栏 */
-  .sidebar{display:none}
-  /* 2) 主内容区取消左边距，占满整屏（仅保留左右对称内边距避免贴边） */
-  .content{margin-left:0;margin-right:0;width:100%;max-width:100%;padding:14px 12px calc(120px + env(safe-area-inset-bottom))}
-  /* 3) 卡片网格改单列，避免横向挤压 */
-  .grid2,.report-grid,.ov-cards,.ov-trio,.cat-list{grid-template-columns:1fr}
-  .hc-main{grid-template-columns:1fr;gap:12px}
-  .hc-main .hc-col:last-child{align-items:stretch;text-align:left}
-  /* 4) 卡片内部多元素纵向排列 */
-  .fin-sum,.hc-top,.hc-bottom,.tx-meta{flex-direction:column;align-items:stretch}
-  .fin-sum>div{width:100%}
-  .hc-stat,.hc-init{justify-content:flex-start;text-align:left}
-  /* 5) 长金额数字随屏幕缩放 + 溢出省略，防止撑破卡片 */
-  .ov-asset .v,.report-grid .stat .v,.stat .v,.fin-sum b,.hc-cur,.ov-c-cur,
-  .num-inline,.banner .txt h1{font-size:clamp(20px,5vw,32px)}
-  .num-wrap,.num-inline{max-width:100%}
-  /* 仅对文本块省略超长内容；数值区保持完整显示，避免 ¥0.00 被裁成 ¥0. */
-  .ov-c-cur,.ov-c-line,.fin-sum b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .hc-stat .k,.hc-stat .v,.hc-init,.hc-qty{white-space:nowrap}
-  .hc-stat .v{flex:none}
-  .ov-asset .v{letter-spacing:-1px}
-  .banner .txt p{max-width:100%}
-  /* 6) 顶部横向滚动导航，替代被隐藏的侧边栏切页 */
-  .mobile-nav{display:flex;gap:7px;overflow-x:auto;overflow-y:hidden;
-    -webkit-overflow-scrolling:touch;scrollbar-width:none;padding:10px 12px 4px}
-  .mobile-nav::-webkit-scrollbar{display:none}
-  .mobile-nav a{flex:none;padding:8px 15px;border-radius:16px;background:#FFFFFF;
-    border:1px solid var(--line);font-size:12px;color:var(--muted);white-space:nowrap;box-shadow:var(--shSoft2)}
-  .mobile-nav a.active{background:var(--grad);color:#FFFFFF;border-color:transparent;font-weight:800;
-    box-shadow:0 3px 10px rgba(133,180,225,.35)}
-  .mobile-nav a:active{transform:scale(.96)}
+  /* 侧边栏：默认藏于屏幕左侧之外，加 .open 平滑滑入 */
+  .sidebar{left:-100%;width:230px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
+    transition:left .28s cubic-bezier(.22,1,.36,1)}
+  .sidebar.open{left:0}
+  /* 抽屉态下恢复侧栏完整排版（不再压缩为 78px 图标栏） */
+  .side-head{padding:0 4px 12px;justify-content:flex-start}
+  .side-head .brand,.side-head .side-sub{display:block}
+  .side-head .logo{width:26px;height:26px;border-radius:8px}
+  .side-book{font-size:12.5px;padding:9px 8px}
+  .side-nav a{font-size:12.5px;padding:13px 6px;margin-bottom:8px;line-height:1.6}
+  .side-account{font-size:11px;padding:10px 4px 0}
+  .drawer-close{display:inline-flex}
+  /* 主内容区占满屏宽，顶部留出汉堡按钮空间 */
+  .content{margin-left:0;padding:64px 12px 120px}
+  .hamburger{display:flex}
+  .fab{right:14px;bottom:18px}
 }
 </style>
 </head>
@@ -432,7 +425,11 @@ input,select,textarea{outline:none}
 <div class="bg" id="bg"></div>
 <div class="bg-mask"></div>
 
+<button class="hamburger" id="hamburger" title="打开菜单" aria-label="打开菜单"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<div class="drawer-overlay" id="drawerOverlay"></div>
+
 <aside class="sidebar" id="sidebar">
+  <button class="drawer-close" id="drawerClose" title="关闭菜单" aria-label="关闭菜单">×</button>
   <div class="side-head">
     <span class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2"/><path d="M3 11c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2"/></svg></span>
     <div><div class="brand">记账工作台</div><div class="side-sub">SEA SALT LEDGER</div></div>
@@ -441,7 +438,6 @@ input,select,textarea{outline:none}
   <div class="side-nav" id="sideNav"></div>
 </aside>
 
-<nav class="mobile-nav" id="mobileNav"></nav>
 <div class="content" id="content"></div>
 <button class="fab" id="fab" title="记一笔">＋</button>
 
@@ -668,16 +664,8 @@ let curModule='overview';
 /* 下钻明细：{kind:'account',id} 或 {kind:'holding',which:'gold'|'fund'|'product',idx} */
 let drill=null;
 function renderNav(){
-  const navHtml=MODULES.filter(m=>m.id!=='ai').map(m=>`<a class="${m.id===curModule?'active':''}" data-id="${m.id}" title="${m.name}">${m.name}</a>`).join('');
-  $('sideNav').innerHTML=navHtml;
+  $('sideNav').innerHTML=MODULES.filter(m=>m.id!=='ai').map(m=>`<a class="${m.id===curModule?'active':''}" data-id="${m.id}" title="${m.name}">${m.name}</a>`).join('');
   $('sideNav').querySelectorAll('a').forEach(a=>a.onclick=()=>go(a.dataset.id));
-  const mn=$('mobileNav');
-  if(mn){
-    mn.innerHTML=navHtml;
-    mn.querySelectorAll('a').forEach(a=>a.onclick=()=>go(a.dataset.id));
-    const act=mn.querySelector('a.active');
-    if(act)act.scrollIntoView({block:'nearest',inline:'center'});
-  }
   updateSideAccount();
 
 }
@@ -685,7 +673,10 @@ function updateSideAccount(){
   const el=$('sideAccount');if(!el)return;
   el.innerHTML=loggedIn()?`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg> <span class="u">${CLOUD.user.email||'已登录'}</span><br>点击管理账号`:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg> 点击头像<br>登录 / 注册';
 }
-function go(id){curModule=id;drill=null;renderNav();render();window.scrollTo({top:0,behavior:'smooth'})}
+function go(id){curModule=id;drill=null;renderNav();render();closeDrawer();window.scrollTo({top:0,behavior:'smooth'})}
+/* 抽屉菜单开关：手机端汉堡按钮唤出侧栏，遮罩/关闭按钮/切页自动收起 */
+function openDrawer(){const s=$('sidebar');if(s)s.classList.add('open');const o=$('drawerOverlay');if(o)o.classList.add('show')}
+function closeDrawer(){const s=$('sidebar');if(s)s.classList.remove('open');const o=$('drawerOverlay');if(o)o.classList.remove('show')}
 
 /* ========== Banner ========== */
 function banner(mod){
@@ -1034,8 +1025,6 @@ function rOverview(){
       return `<div class="ov-card" onclick="go('finance')">
         <div class="ov-c-name">${name}${auto?'<span class="auto-tag">自动</span>':''}</div>
         <div class="ov-c-cur">${money(cur)}</div>
-        <div class="ov-c-line"><span class="lb">初始</span><span>${money(init)}</span></div>
-        <div class="ov-c-line"><span class="lb">买入</span><span>${money(buy)}</span></div>
         <div class="ov-c-line"><span class="lb">累计收益</span><b class="${cls}">${profit>0?'+':''}${money(profit)}</b></div>
         <div class="ov-c-line"><span class="lb">收益率</span><b class="${cls}">${rr===null?'—':(profit>=0?'+':'')+rr.toFixed(2)+'%'}</b></div>
       </div>`;
@@ -1830,8 +1819,10 @@ function rCalendar(){
   let cells='';for(let i=0;i<start;i++)cells+='<div class="cal-d other"></div>';
   for(let d=1;d<=days;d++){
     const key=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,v=byDay[key];
-    const sub=v?`<i class="cal-dot ${v.out?'ex':''}"></i>`:'';
-    const tip=v?` title="收入 ${money(v.in||0)} · 支出 ${money(v.out||0)}"`:'';
+    const net=v?((v.in||0)-(v.out||0)):0;
+    const compact=n=>{n=Math.abs(n);return '¥'+(n>=10000?(n/10000).toFixed(n%10000===0?0:1)+'万':Math.round(n).toLocaleString('zh-CN'))};
+    const sub=v?`<span class="cal-net ${net>=0?'up':'down'}">${net>0?'+':net<0?'−':''}${compact(net)}</span>`:'';
+    const tip=v?` title="收入 ${money(v.in||0)} · 支出 ${money(v.out||0)} · 净额 ${money(net)}"`:'';
     cells+=`<div class="cal-d" data-d="${key}"${tip}>${d}${sub}</div>`;
   }
   page(MODULES[9],`<div class="card"><div class="cal-head"><button id="calPrev">‹</button><b style="font-size:14px">${y}年${m+1}月</b><button id="calNext">›</button></div><div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-w">${w}</div>`).join('')}${cells}</div></div><div class="card" id="dayDetail"><div class="hint">点击日期查看当天流水</div></div>`);
@@ -2305,6 +2296,9 @@ function bookDialog(){
   $('sheet').querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>switchBook(el.dataset.b));
 }
 $('bookBtn').onclick=bookDialog;
+$('hamburger').onclick=openDrawer;
+$('drawerOverlay').onclick=closeDrawer;
+$('drawerClose').onclick=closeDrawer;
 function newBookDialog(){
   openSheet(`<h3>新建账本</h3><div class="field"><label>账本名称</label><input id="nbName" placeholder="例如：结婚基金"></div><div class="field"><label>图标</label><input id="nbEmoji" class="emoji-in" value="🌸" placeholder="用输入法输入任意图标或表情" autocomplete="off"><div class="hint" style="margin-top:6px">支持输入法中的任意符号、图标和表情，如 🌸 ✈️ 🏠 🎯 🐷 🍰</div></div><button class="btn add" id="nbOk">创建并切换</button><button class="close" onclick="closeSheet()">✕</button>`);
   $('nbOk').onclick=()=>{
