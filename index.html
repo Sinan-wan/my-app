@@ -402,21 +402,25 @@ input,select,textarea{outline:none}
 
 /* ===== 手机端：抽屉式汉堡菜单（侧栏默认移出屏幕左侧，.open 滑入） ===== */
 @media(max-width:768px){
-  /* 侧边栏：默认藏于屏幕左侧之外，加 .open 平滑滑入 */
-  .sidebar{left:-100%;width:230px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
+  /* 侧边栏：默认藏于屏幕左侧之外，加 .open 平滑滑入；宽度用 vw 自适应并限制上限，右侧露出主页面 */
+  .sidebar{left:-100%;width:75vw;max-width:280px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
     transition:left .28s cubic-bezier(.22,1,.36,1)}
   .sidebar.open{left:0}
   /* 抽屉态下恢复侧栏完整排版（不再压缩为 78px 图标栏） */
   .side-head{padding:0 4px 12px;justify-content:flex-start}
   .side-head .brand,.side-head .side-sub{display:block}
   .side-head .logo{width:26px;height:26px;border-radius:8px}
-  .side-book{font-size:12.5px;padding:9px 8px}
-  .side-nav a{font-size:12.5px;padding:13px 6px;margin-bottom:8px;line-height:1.6}
+  .side-book{font-size:12.5px;padding:9px 8px;margin-bottom:4px}
+  /* 账本按钮与菜单之间的浅色分割线 */
+  .side-nav{border-top:1px solid var(--line);padding-top:10px}
+  /* 菜单项紧凑：缩小上下 padding、取消固定行高、左对齐 */
+  .side-nav a{font-size:13px;padding:12px 16px 12px 24px;margin-bottom:2px;line-height:normal;
+    justify-content:flex-start;text-align:left}
   .side-account{font-size:11px;padding:10px 4px 0}
   .drawer-close{display:inline-flex}
-  /* 主内容区占满屏宽，顶部留出汉堡按钮空间 */
-  .content{margin-left:0;padding:64px 12px 120px}
-  .hamburger{display:flex}
+  /* 主内容区占满屏宽；顶部留约按钮高度，卡片尽量上提 */
+  .content{margin-left:0;padding:58px 12px 120px}
+  .hamburger{display:flex;top:12px;left:12px;width:40px;height:40px}
   .fab{right:14px;bottom:18px}
 }
 </style>
