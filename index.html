@@ -57,6 +57,8 @@ input,select,textarea{outline:none}
 .side-account{border-top:1px solid var(--line);padding:10px 4px 0;margin-top:6px;font-size:11px;color:var(--muted);line-height:1.6;cursor:pointer;text-align:center}
 .side-account .u{color:var(--pri);font-weight:700;word-break:break-all}
 .content{padding:20px 14px 120px;max-width:760px;margin:0 auto}
+/* 手机端顶部横向导航（桌面隐藏，手机显示） */
+.mobile-nav{display:none}
 
 /* Banner */
 .banner{position:relative;overflow:hidden;border-radius:var(--r);background:#fff;
@@ -388,6 +390,42 @@ input,select,textarea{outline:none}
   .fab{right:14px;bottom:18px}
   .cat-list{grid-template-columns:1fr 1fr}
 }
+
+/* ===== 手机端：隐藏侧边栏、主区占满宽度、卡片单列、数字自适应、禁止横向滚动 ===== */
+@media(max-width:768px){
+  html,body{width:100%;max-width:100%;overflow-x:hidden}
+  /* 1) 隐藏左侧导航栏 */
+  .sidebar{display:none}
+  /* 2) 主内容区取消左边距，占满整屏（仅保留左右对称内边距避免贴边） */
+  .content{margin-left:0;margin-right:0;width:100%;max-width:100%;padding:14px 12px calc(120px + env(safe-area-inset-bottom))}
+  /* 3) 卡片网格改单列，避免横向挤压 */
+  .grid2,.report-grid,.ov-cards,.ov-trio,.cat-list{grid-template-columns:1fr}
+  .hc-main{grid-template-columns:1fr;gap:12px}
+  .hc-main .hc-col:last-child{align-items:stretch;text-align:left}
+  /* 4) 卡片内部多元素纵向排列 */
+  .fin-sum,.hc-top,.hc-bottom,.tx-meta{flex-direction:column;align-items:stretch}
+  .fin-sum>div{width:100%}
+  .hc-stat,.hc-init{justify-content:flex-start;text-align:left}
+  /* 5) 长金额数字随屏幕缩放 + 溢出省略，防止撑破卡片 */
+  .ov-asset .v,.report-grid .stat .v,.stat .v,.fin-sum b,.hc-cur,.ov-c-cur,
+  .num-inline,.banner .txt h1{font-size:clamp(20px,5vw,32px)}
+  .num-wrap,.num-inline{max-width:100%}
+  /* 仅对文本块省略超长内容；数值区保持完整显示，避免 ¥0.00 被裁成 ¥0. */
+  .ov-c-cur,.ov-c-line,.fin-sum b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hc-stat .k,.hc-stat .v,.hc-init,.hc-qty{white-space:nowrap}
+  .hc-stat .v{flex:none}
+  .ov-asset .v{letter-spacing:-1px}
+  .banner .txt p{max-width:100%}
+  /* 6) 顶部横向滚动导航，替代被隐藏的侧边栏切页 */
+  .mobile-nav{display:flex;gap:7px;overflow-x:auto;overflow-y:hidden;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;padding:10px 12px 4px}
+  .mobile-nav::-webkit-scrollbar{display:none}
+  .mobile-nav a{flex:none;padding:8px 15px;border-radius:16px;background:#FFFFFF;
+    border:1px solid var(--line);font-size:12px;color:var(--muted);white-space:nowrap;box-shadow:var(--shSoft2)}
+  .mobile-nav a.active{background:var(--grad);color:#FFFFFF;border-color:transparent;font-weight:800;
+    box-shadow:0 3px 10px rgba(133,180,225,.35)}
+  .mobile-nav a:active{transform:scale(.96)}
+}
 </style>
 </head>
 <body>
@@ -403,6 +441,7 @@ input,select,textarea{outline:none}
   <div class="side-nav" id="sideNav"></div>
 </aside>
 
+<nav class="mobile-nav" id="mobileNav"></nav>
 <div class="content" id="content"></div>
 <button class="fab" id="fab" title="记一笔">＋</button>
 
@@ -629,8 +668,16 @@ let curModule='overview';
 /* 下钻明细：{kind:'account',id} 或 {kind:'holding',which:'gold'|'fund'|'product',idx} */
 let drill=null;
 function renderNav(){
-  $('sideNav').innerHTML=MODULES.filter(m=>m.id!=='ai').map(m=>`<a class="${m.id===curModule?'active':''}" data-id="${m.id}" title="${m.name}">${m.name}</a>`).join('');
+  const navHtml=MODULES.filter(m=>m.id!=='ai').map(m=>`<a class="${m.id===curModule?'active':''}" data-id="${m.id}" title="${m.name}">${m.name}</a>`).join('');
+  $('sideNav').innerHTML=navHtml;
   $('sideNav').querySelectorAll('a').forEach(a=>a.onclick=()=>go(a.dataset.id));
+  const mn=$('mobileNav');
+  if(mn){
+    mn.innerHTML=navHtml;
+    mn.querySelectorAll('a').forEach(a=>a.onclick=()=>go(a.dataset.id));
+    const act=mn.querySelector('a.active');
+    if(act)act.scrollIntoView({block:'nearest',inline:'center'});
+  }
   updateSideAccount();
 
 }
