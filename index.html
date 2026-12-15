@@ -226,6 +226,11 @@ input,select,textarea{outline:none}
 .num-wrap.cur-in .num-inline{background:transparent;border:0;padding:0;min-width:56px;
   font-size:17px;font-weight:700;line-height:1.3;color:#4B5563}
 .num-wrap.cur-in .num-inline:hover,.num-wrap.cur-in .num-inline:focus{background:transparent;border:0;box-shadow:none}
+/* 点击才编辑的金额：平时为纯文本 + 底部虚线，12px 灰字；点击后才替换成带 ¥ 前缀的输入框 */
+.num-edit{display:inline-block;cursor:pointer;font-size:12px;font-weight:700;color:#4B5563;
+  border-bottom:1px dashed rgba(133,180,225,.7);padding:2px 3px;line-height:1.5;white-space:nowrap;
+  -webkit-tap-highlight-color:transparent;user-select:none}
+.num-edit:hover{background:#F4F8FD;border-bottom-color:var(--pri)}
 .field input.pop-num{font-size:20px;font-weight:800;color:#2C3E50;border:1.5px solid var(--pri3);box-shadow:var(--shSoft2)}
 .field input.pop-num:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(133,180,225,.2),0 4px 12px rgba(133,180,225,.35)}
 /* 理财持仓卡片：顶部(名称/数量) · 中部(当前金额｜收益) · 底部(初始金额/公式/删除) */
@@ -414,10 +419,6 @@ input,select,textarea{outline:none}
 .ov-c-line .lb{color:#8CA0B3;overflow:hidden;text-overflow:ellipsis}
 .ov-c-line b,.ov-c-line span:last-child{font-weight:800;color:#2C3E50;text-align:right;margin-left:auto}
 .ov-c-line b.up{color:var(--up-soft)} .ov-c-line b.down{color:var(--green)}
-/* 概览累计结余 / 累计收益 / 收益率为中性石墨灰，避免与核心深蓝金额抢视觉 */
-.ov-trio .stat .v:not(.g):not(.r),.ov-c-line b,.ov-c-line b.up,.ov-c-line b.down{color:#4B5563}
-/* 初始持仓 / 初始金额为中性灰，¥ 已放入输入框内部 */
-.hc-init .num-inline,.acc-card .num-inline{color:#4B5563}
 
 @media(min-width:860px){
   .sidebar{width:172px}
@@ -737,6 +738,31 @@ function numField(value,attrs,kind){
   return `<input type="text" inputmode="decimal" autocomplete="off" class="num-inline" value="${v}" ${attrs||''}>`;
 }
 function moneyField(value,attrs,curIn){return `<label class="num-wrap${curIn?' cur-in':''}"><span class="cur">¥</span>${numField(value,attrs,'amt')}</label>`}
+/* 点击才变成输入框的金额文本：默认展示 ¥xxx（纯文本 + 虚线下划线），点击后替换为 ¥ 内置的输入框 */
+function moneyText(value,attrs){
+  const v=(+Number(value||0)).toFixed(2);
+  return `<span class="num-edit" ${attrs||''} data-val="${v}">¥${v}</span>`;
+}
+function bindMoneyText(scope,commit){
+  (scope||document).querySelectorAll('.num-edit').forEach(el=>{
+    if(el.dataset.bound)return;
+    el.dataset.bound='1';
+    el.onclick=()=>{
+      let attrs='';
+      [...el.attributes].forEach(a=>{
+        if(['class','data-val','data-bound'].includes(a.name))return;
+        attrs+=' '+a.name+'="'+String(a.value).replace(/"/g,'&quot;')+'"';
+      });
+      const wrap=document.createElement('label');
+      wrap.className='num-wrap cur-in';
+      wrap.innerHTML='<span class="cur">¥</span>'+numField(el.dataset.val,attrs,'amt');
+      el.replaceWith(wrap);
+      const inp=wrap.querySelector('.num-inline');
+      bindNumInputs(wrap,commit);
+      inp.focus();inp.select();
+    };
+  });
+}
 function qtyField(value,attrs){return numField(value,attrs,'qty')}
 function bindNumInputs(scope,commit){
   (scope||document).querySelectorAll('.num-inline').forEach(el=>{
@@ -1500,7 +1526,7 @@ function rBudget(){
   inBook(DB.tx).filter(t=>t.type==='expense'&&String(t.date||'').startsWith(ym)).forEach(t=>{if(spend[t.cat]!==undefined)spend[t.cat]+=Number(t.amt)||0});
   const keys=Object.keys(vals);
   const rows=keys.map(c=>{const b=vals[c]||0,used=spend[c]||0,raw=b?used/b*100:0,pct=Math.min(100,raw),over=b>0&&used>b;
-    return `<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><div class="ico" style="width:32px;height:32px">${(CATS[c]||{e:'✨'}).e}</div><b style="font-size:13px;flex:1">${c}</b>${moneyField(b,`data-bud="${c}" data-min="0" title="点击修改预算（回车保存）"`)}<button class="del-ico" data-delbud="${c}" title="删除该预算">${ICO_DEL}</button></div><div class="prog bud"><i class="${over?'over':''}" style="width:${pct}%"></i></div><div class="hint" style="margin-top:5px">已用 ${money(used)} / ${money(b)}　${!b?'未设置预算':(over?`<span style="color:var(--red);font-weight:700">已超支 ${money(used-b)}</span>`:`已用 ${raw.toFixed(0)}%`)}</div></div>`}).join('');
+    return `<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><div class="ico" style="width:32px;height:32px">${(CATS[c]||{e:'✨'}).e}</div><b style="font-size:13px;flex:1">${c}</b>${moneyText(b,`data-bud="${c}" data-min="0" title="点击修改预算（回车保存）"`)}<button class="del-ico" data-delbud="${c}" title="删除该预算">${ICO_DEL}</button></div><div class="prog bud"><i class="${over?'over':''}" style="width:${pct}%"></i></div><div class="hint" style="margin-top:5px">已用 ${money(used)} / ${money(b)}　${!b?'未设置预算':(over?`<span style="color:var(--red);font-weight:700">已超支 ${money(used-b)}</span>`:`已用 ${raw.toFixed(0)}%`)}</div></div>`}).join('');
   const ymTxt=`${y}年${String(m).padStart(2,'0')}月`;
   const emptyCard=`<div class="card" id="budEmpty" style="text-align:center;padding:24px 14px;margin-bottom:10px">
     <div style="font-size:14px;font-weight:800;color:var(--pri-deep);margin-bottom:6px">本月暂未设置预算</div>
@@ -1539,7 +1565,7 @@ function rBudget(){
       setCur($('nbCat').value,+v.toFixed(2));closeSheet();render();toast('预算已新增');
     };
   };
-  bindNumInputs($('content'),(el,v)=>{
+  bindMoneyText($('content'),(el,v)=>{
     const c=el.dataset.bud;if(c===undefined)return;
     setCur(c,v);toast('预算已更新');refreshAfterEdit();
   });
@@ -1551,7 +1577,7 @@ function rAccount(){
   const accs=inBook(DB.accounts),net=accs.reduce((s,a)=>s+acctCurrent(a),0);
   const icons={bank:'🏦',wechat:'💬',alipay:'🅰️',cash:'💵',other:'💳'};
   const rows=accs.map(a=>`<div class="card acc-card" style="margin-bottom:8px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;margin-bottom:10px"><span class="inline-name" data-renacc="${a.id}" title="点击修改名称">${icons[a.type]||'💳'} <span class="rn">${a.name}</span></span><button class="del-ico" data-delacc="${a.id}" title="删除该账户">${ICO_DEL}</button></div>
-    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div style="flex:1"><div class="acc-lb">初始金额</div>${moneyField(a.initBalance,`data-init="${a.id}" title="点击修改初始金额（回车保存）"`,true)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div style="flex:1"><div class="acc-lb">初始金额</div>${moneyText(a.initBalance,`data-init="${a.id}" title="点击修改初始金额（回车保存）"`)}</div>
     <div style="flex:1;text-align:right"><div class="acc-lb">当前金额</div><div class="acc-cur" data-drillacc="${a.id}" title="点击查看该账户全部统计明细">${money(acctCurrent(a))}</div></div></div></div>`).join('');
   page(MODULES[5],`<div class="card"><h3>净资产（账户维度）</h3><div class="stat"><div class="k">净资产合计</div><div class="v p">${money(net)}</div></div></div>
     <div class="card"><h3>账户列表</h3>${rows}<button class="btn add" id="addAcc">＋ 添加账户</button></div>
@@ -1565,7 +1591,7 @@ function rAccount(){
       save();render();toast('账户名已修改');
     });
   });
-  bindNumInputs($('content'),(el,v)=>{
+  bindMoneyText($('content'),(el,v)=>{
     const a=inBook(DB.accounts).find(x=>x.id===el.dataset.init);if(!a)return;
     a.initBalance=v;save();toast('初始金额已更新');refreshAfterEdit();
   });
@@ -1636,14 +1662,14 @@ function rFinance(){
   // 主项：初始金额与数量均手动，当前金额 = 初始 + 明细分类净额
   if(!hidden.includes('gold')){rows+=card(
     nameMain('gold','🥇 贵金属'),
-    moneyField(h.baseGold,'data-einit="goldAmt" title="点击修改初始持仓金额（回车保存）"',true),
+    moneyText(h.baseGold,'data-einit="goldAmt" title="点击修改初始持仓金额（回车保存）"'),
     qtyField(h.base.goldQty,'data-eqty="goldQty" title="点击修改持仓数量（回车保存）"'),
     h.gold,
     `<button class="hc-del" data-delhold="gold" title="删除该持仓栏">${ICO_DEL}</button>`,
     `当前持仓金额 = 初始 ${money(h.baseGold)} ${h.flowGold>=0?'+':'−'} 明细净额 ${money(Math.abs(h.flowGold))}${h.flowGoldQty?' · 明细数量 '+h.flowGoldQty:''}（手动数量不参与计算）`,'data-drillhold="gold"',h.profitGold,h.baseGold,h.buyGold,'data-drillprofit="gold"','克');sumBase+=h.baseGold;sumBuy+=h.buyGold;sumProfit+=h.profitGold}
   if(!hidden.includes('fund')){rows+=card(
     nameMain('fund','💼 理财'),
-    moneyField(h.baseFund,'data-einit="fundAmt" title="点击修改初始持仓金额（回车保存）"',true),
+    moneyText(h.baseFund,'data-einit="fundAmt" title="点击修改初始持仓金额（回车保存）"'),
     qtyField(h.base.fundQty,'data-eqty="fundQty" title="点击修改持仓数量（回车保存）"'),
     h.fund,
     `<button class="hc-del" data-delhold="fund" title="删除该持仓栏">${ICO_DEL}</button>`,
@@ -1653,7 +1679,7 @@ function rFinance(){
     const f=h.productFlows[i]||{amt:0,qty:0,buy:0,sell:0};
     rows+=card(
       `<span class="hc-ico">💠</span><span class="inline-name" data-renprod="${i}" title="点击修改名称">${p.name}</span>${p.auto?'<span class="auto-tag">自动</span>':''}<button class="mini-btn sec" data-editprod="${i}" title="修改名称与匹配规则">⚙</button>`,
-      moneyField(p.baseAmt||0,`data-pinit="${i}" title="点击修改初始持仓金额（回车保存）"`,true),
+      moneyText(p.baseAmt||0,`data-pinit="${i}" title="点击修改初始持仓金额（回车保存）"`),
       qtyField(p.baseQty||0,`data-pqty="${i}" title="点击修改持仓数量（回车保存）"`),
       +(+(p.baseAmt||0)+f.amt).toFixed(2),
       `<button class="hc-del" data-delprod="${i}" title="删除该持仓">${ICO_DEL}</button>`,
@@ -1688,7 +1714,7 @@ function rFinance(){
     render();window.scrollTo({top:0,behavior:'smooth'});
   });
   const labels={goldAmt:'贵金属初始持仓金额',fundAmt:'理财初始持仓金额',goldQty:'贵金属持仓数量',fundQty:'理财持仓数量'};
-  bindNumInputs($('content'),(el,v)=>{
+  const commitNum=(el,v)=>{
     if(el.dataset.einit!==undefined||el.dataset.eqty!==undefined){
       const key=el.dataset.einit||el.dataset.eqty;
       h.base[key]=v;save();toast(labels[key]+'已更新');refreshAfterEdit();return;
@@ -1699,7 +1725,10 @@ function rFinance(){
       if(isAmt){p.baseAmt=v;p.amt=v}else{p.baseQty=v;p.qty=v}
       save();toast('持仓已更新');refreshAfterEdit();
     }
-  });
+  };
+  /* 数量仍是直接可编辑输入框；初始持仓金额为点击后才出现输入框的文本 */
+  bindNumInputs($('content'),commitNum);
+  bindMoneyText($('content'),commitNum);
   $('content').querySelectorAll('[data-editprod]').forEach(el=>el.onclick=()=>productDialog(+el.dataset.editprod,allCats));
   $('content').querySelectorAll('[data-delhold]').forEach(el=>el.onclick=()=>{
     const k=el.dataset.delhold,nm=k==='gold'?'贵金属':'理财';
