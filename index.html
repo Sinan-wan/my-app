@@ -8,13 +8,17 @@
 :root{
   /* 海盐风 · 冰蓝底纹 + 柔蓝弥散阴影 */
   --pri:#85B4E1; --pri2:#E0F0FF; --pri3:#E0F0FF;
-  --mint:#34D399; --mint2:#EAFBF4;
+  /* 主数据石板蓝：低饱和带灰调，仅用于金额数字，标签装饰仍用浅蓝 --pri */
+  --pri-deep:#4A6B8A;
+  /* 收益正数：柔和灰红，与低饱和整体更协调 */
+  --up-soft:#C95B6B;
+  --mint:#3A9D78; --mint2:#EBF3F0;
   --grad:linear-gradient(135deg,#A9CDEC,#85B4E1);
   --grad2:linear-gradient(135deg,#F4F9FF,#E0F0FF);
   --gradAdd:linear-gradient(135deg,#A9CDEC 0%,#85B4E1 55%,#9FC9EA 100%);
   --ink:#2C3E50; --muted:#8CA0B3;
   --glass:#FFFFFF; --glass2:#FFFFFF;
-  --green:#34D399; --red:#F87171; --gold:#E8B86D;
+  --green:#3A9D78; --red:#C95B6B; --gold:#E8B86D;
   --line:#DCEAF7;
   --shadow:0 4px 16px rgba(133,180,225,.15);
   --shSoft:0 4px 16px rgba(133,180,225,.15);
@@ -36,7 +40,7 @@ input,select,textarea{outline:none}
 .btn:active{transform:scale(.975);filter:brightness(.99)}
 .btn.sec{background:var(--grad2);color:#8CA0B3}
 .btn.add,.mini-btn.add{background:var(--gradAdd);color:#fff;box-shadow:0 4px 14px rgba(133,180,225,.42)}
-.btn.danger{background:linear-gradient(135deg,#FDE0E0,#F89A9A);color:#D96A6A}
+.btn.danger{background:linear-gradient(135deg,#F8E3E6,#E4A3AC);color:#9E4753}
 .btn-row{display:flex;gap:8px}.btn-row .btn{margin-top:6px}
 
 /* 平铺左侧导航：仅名称 */
@@ -44,7 +48,7 @@ input,select,textarea{outline:none}
   background:#fff;
   border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 10px;overflow-y:auto;box-shadow:4px 0 20px rgba(133,180,225,.06)}
 .side-head{padding:0 4px 12px;border-bottom:1px solid var(--line);margin-bottom:10px;display:flex;align-items:center;gap:7px}
-.side-head .logo{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#85B4E1,#34D399)}
+.side-head .logo{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#85B4E1,#3A9D78)}
 .side-head .brand{font-size:15px;font-weight:800;color:var(--ink);letter-spacing:.2px}
 .side-head .side-sub{font-size:9px;color:var(--muted);letter-spacing:1px;margin-top:3px}
 .side-book{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:var(--gradAdd);color:#fff;
@@ -60,7 +64,7 @@ input,select,textarea{outline:none}
 /* 抽屉菜单：汉堡按钮 / 遮罩 / 关闭按钮（默认隐藏，仅手机端启用） */
 .hamburger{display:none;position:fixed;top:16px;left:14px;width:42px;height:42px;border-radius:13px;
   align-items:center;justify-content:center;z-index:210;color:#fff;
-  background:linear-gradient(135deg,#85B4E1,#34D399);box-shadow:0 4px 14px rgba(133,180,225,.45)}
+  background:linear-gradient(135deg,#85B4E1,#3A9D78);box-shadow:0 4px 14px rgba(133,180,225,.45)}
 .hamburger svg{width:22px;height:22px}
 .hamburger:active{transform:scale(.94)}
 .drawer-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:209}
@@ -114,13 +118,24 @@ input,select,textarea{outline:none}
 .mini-btn:hover{filter:brightness(1.07)}
 .mini-btn:active{transform:scale(.96)}
 .mini-btn.sec{background:var(--grad2);color:#8CA0B3}
-.mini-btn.danger{background:linear-gradient(135deg,#FDE0E0,#F89A9A);color:#D96A6A}
+.mini-btn.danger{background:linear-gradient(135deg,#F8E3E6,#E4A3AC);color:#9E4753}
 .row .mini-btn.danger{padding:5px 8px;font-size:10px}
 
 /* 进度条 */
 .prog{height:8px;background:rgba(224,240,255,.6);border-radius:8px;overflow:hidden;margin-top:7px}
 .prog i{display:block;height:100%;background:var(--grad);border-radius:8px;transition:width .5s}
-.prog i.over{background:linear-gradient(90deg,#F87171,var(--red))}
+.prog i.over{background:linear-gradient(90deg,#C95B6B,var(--red))}
+/* 预算进度条：正常绿、超支红（不影响目标页进度条） */
+.prog.bud i{background:var(--green)}
+.prog.bud i.over{background:var(--red)}
+/* 预算页月份选择：隐藏的原生 month input 覆盖在文字上，点击文字即唤起原生年月滚轮 */
+.mon-pick{position:relative;display:inline-flex;align-items:center;justify-content:center;
+  cursor:pointer;padding:6px 12px;border-radius:10px;background:#F4F9FF;border:1px solid var(--line);
+  -webkit-tap-highlight-color:transparent;user-select:none}
+.mon-pick b{font-size:15px;font-weight:800;color:var(--pri-deep);pointer-events:none;white-space:nowrap}
+.mon-pick input[type=month]{position:absolute;left:0;top:0;opacity:0;width:100%;height:100%;
+  border:0;padding:0;margin:0;background:transparent;cursor:pointer;-webkit-appearance:none;appearance:none;font-size:16px}
+.mon-pick:active{background:#E8F2FD}
 
 /* 时间筛选：平时收起为一行 chip，点击弹窗选择 */
 .range{margin-bottom:2px}
@@ -164,7 +179,7 @@ input,select,textarea{outline:none}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(133,180,225,.55)}50%{box-shadow:0 0 0 6px rgba(133,180,225,0)}}
 .ocr-status,.voice-status{display:none;margin-top:8px;font-size:11px;line-height:1.6;color:var(--pri);background:rgba(224,240,255,.32);border:1px solid rgba(147,197,253,.4);border-radius:10px;padding:8px 10px}
 .ocr-status.show,.voice-status.show{display:block}
-.ocr-status.err,.voice-status.err{color:#D96A6A;background:rgba(254,226,226,.3)}
+.ocr-status.err,.voice-status.err{color:#9E4753;background:rgba(255,233,236,.4)}
 .bill-prev{margin-top:8px;max-height:230px;overflow-y:auto;border:1px solid var(--line);border-radius:11px;background:#fff}
 .bill-item{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid rgba(224,240,255,.5);font-size:10.5px}
 .bill-item:last-child{border-bottom:0}
@@ -185,7 +200,7 @@ input,select,textarea{outline:none}
 .hold-row .hv>div{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:2px}
 .hold-row{flex-wrap:wrap}
 .hold-row .src{flex:0 0 100%;font-size:9.5px;color:var(--muted);text-align:right;margin-top:-2px}
-.auto-tag{display:inline-block;margin-left:5px;font-size:9px;padding:1px 5px;border-radius:6px;background:rgba(52,211,153,.25);color:#34D399;font-weight:700;vertical-align:middle}
+.auto-tag{display:inline-block;margin-left:5px;font-size:9px;padding:1px 5px;border-radius:6px;background:rgba(16,185,129,.18);color:#059669;font-weight:700;vertical-align:middle}
 .hold-row .inline-num{font-size:13px;letter-spacing:0;white-space:nowrap}
 .inline-num{font-weight:800;cursor:pointer;border-bottom:1px dashed rgba(133,180,225,.4);padding-bottom:1px;font-size:15px;color:var(--ink);display:inline-block;width:fit-content;max-width:100%}
 /* 可直接编辑的数字：完全透明无框，深色大字融入背景；聚焦时仅浮现柔和海盐蓝反馈 */
@@ -223,7 +238,7 @@ input,select,textarea{outline:none}
 .hc-stat{display:flex;align-items:baseline;justify-content:flex-end;gap:6px;font-size:11px;text-align:right}
 .hc-stat .k{color:#8CA0B3;min-width:48px;text-align:right}
 .hc-stat .v{font-size:13px;font-weight:800;color:#2C3E50;white-space:nowrap;min-width:0;text-align:right}
-.hc-stat .v.up{color:var(--red)} .hc-stat .v.down{color:var(--green)}
+.hc-stat .v.up{color:var(--up-soft)} .hc-stat .v.down{color:var(--green)}
 .hc-bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding-top:12px;border-top:1px dashed rgba(133,180,225,.7)}
 .hc-src{font-size:10px;color:#8CA0B3;line-height:1.55;min-width:0;flex:1}
 .hc-del{flex:none;font-size:14px;line-height:1;padding:3px 6px;border-radius:9px;background:transparent;color:#8CA0B3;transition:background .15s,color .15s}
@@ -255,6 +270,10 @@ input,select,textarea{outline:none}
 .btn-ghost{flex:1;padding:12px;border-radius:var(--r-sm);background:#fff;border:1px solid var(--pri3);color:var(--ink);font-weight:700;font-size:13px;transition:background .15s,border-color .15s,transform .12s}
 .btn-ghost:hover{background:var(--pri3);border-color:var(--pri)}
 .btn-ghost:active{transform:scale(.98)}
+/* 双重说明按钮（导出 JSON / 导出 CSV）：主标题 + 小字说明，避免窄屏折行 */
+.btn-ghost.dual{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;line-height:1.25}
+.btn-ghost.dual b{font-size:12.5px;white-space:nowrap}
+.btn-ghost.dual small{font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap}
 .book-del,.del-ico{display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;padding:3px 6px;border-radius:9px;background:transparent;color:#8CA0B3;font-weight:400;transition:background .15s,color .15s}
 .book-del:hover,.del-ico:hover{background:rgba(140,160,179,.14);color:#8CA0B3}
 .del-ico svg,.book-del svg,.hc-del svg{display:block;pointer-events:none}
@@ -355,13 +374,13 @@ input,select,textarea{outline:none}
 .hold-profit b{font-size:12.5px;font-weight:800;color:var(--ink)}
 .hold-profit .hp-val{cursor:pointer;border-bottom-color:rgba(133,180,225,.5)}
 .hold-profit .hp-val:hover{opacity:.78}
-.hold-profit .up{color:var(--red)} .hold-profit .down{color:var(--green)}
+.hold-profit .up{color:var(--up-soft)} .hold-profit .down{color:var(--green)}
 .hold-profit .hp-rate{margin-left:auto;font-weight:800;font-size:11.5px;color:var(--ink)}
 .fin-sum{display:flex;gap:9px;margin-bottom:12px}
 .fin-sum>div{flex:1;min-width:0;background:#FFFFFF;border:1px solid var(--line);border-radius:16px;padding:11px 12px;box-shadow:0 4px 16px rgba(133,180,225,.15)}
 .fin-sum .k{font-size:10px;color:var(--muted);display:block;margin-bottom:5px}
 .fin-sum b{font-size:18px;font-weight:800;color:var(--ink);letter-spacing:0;white-space:nowrap}
-.fin-sum b.up{color:var(--red)} .fin-sum b.down{color:var(--green)}
+.fin-sum b.up{color:var(--up-soft)} .fin-sum b.down{color:var(--green)}
 
 /* ===== 概览：总资产大卡 + 三项小卡 + 持仓速览 ===== */
 .ov-asset{padding:20px;text-align:center;margin-bottom:10px}
@@ -378,10 +397,12 @@ input,select,textarea{outline:none}
 .ov-card:active{transform:scale(.98)}
 .ov-c-name{font-size:12px;font-weight:800;line-height:1.5;display:flex;align-items:center;gap:4px;flex-wrap:wrap;overflow-wrap:anywhere;color:#8CA0B3}
 .ov-c-cur{font-size:17px;font-weight:800;color:var(--pri);margin:6px 0 7px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 关键金额数字：深海蓝 + 700 字重 + 极淡蓝色文字阴影；小号标签仍用浅蓝 --pri */
+.stat .v.p,.hc-cur,.acc-cur,.ov-asset .v,.ov-c-cur{color:var(--pri-deep);font-weight:700}
 .ov-c-line{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:#8CA0B3;margin-top:5px;white-space:nowrap}
 .ov-c-line .lb{color:#8CA0B3;overflow:hidden;text-overflow:ellipsis}
 .ov-c-line b,.ov-c-line span:last-child{font-weight:800;color:#2C3E50;text-align:right;margin-left:auto}
-.ov-c-line b.up{color:var(--red)} .ov-c-line b.down{color:var(--green)}
+.ov-c-line b.up{color:var(--up-soft)} .ov-c-line b.down{color:var(--green)}
 
 @media(min-width:860px){
   .sidebar{width:172px}
@@ -487,10 +508,10 @@ const INTERNAL_CATS=['理财','存款','贵金属'];
 const isDual=t=>t==='transfer'||t==='internal';
 const CATS={
   '居住':{c:'#85B4E1',e:'🏠'},'购物':{c:'#A8CCEC',e:'🛍️'},'餐饮':{c:'#6FA3D9',e:'🍜'},'日常':{c:'#9EC5E8',e:'🧺'},'学习':{c:'#7EA8D6',e:'📚'},
-  '娱乐':{c:'#5B93C9',e:'🎮'},'交通':{c:'#A6CBEA',e:'🚕'},'理财':{c:'#34D399',e:'💼'},'存款':{c:'#60CDB0',e:'🏦'},
-  '贵金属':{c:'#E8B86D',e:'🥇'},'借出':{c:'#F87171',e:'🤝'},'还出':{c:'#F89A9A',e:'↗️'},'其他支出':{c:'#8CA0B3',e:'✨'},'互转':{c:'#8CA0B3',e:'🔄'},
-  '工资':{c:'#34D399',e:'💰'},'一次性收入':{c:'#6EDCB4',e:'🎁'},'补贴':{c:'#55CFA6',e:'🧾'},
-  '退款':{c:'#7DDCC0',e:'↩️'},'理财收益':{c:'#34D399',e:'📈'},'借入':{c:'#85B4E1',e:'📌'},'还入':{c:'#A8CCEC',e:'↙️'},'其他收入':{c:'#8CA0B3',e:'✨'}
+  '娱乐':{c:'#5B93C9',e:'🎮'},'交通':{c:'#A6CBEA',e:'🚕'},'理财':{c:'#3A9D78',e:'💼'},'存款':{c:'#5FB894',e:'🏦'},
+  '贵金属':{c:'#E8B86D',e:'🥇'},'借出':{c:'#C95B6B',e:'🤝'},'还出':{c:'#E4A3AC',e:'↗️'},'其他支出':{c:'#8CA0B3',e:'✨'},'互转':{c:'#8CA0B3',e:'🔄'},
+  '工资':{c:'#3A9D78',e:'💰'},'一次性收入':{c:'#7FC9AB',e:'🎁'},'补贴':{c:'#52AE8B',e:'🧾'},
+  '退款':{c:'#A9D8C6',e:'↩️'},'理财收益':{c:'#3A9D78',e:'📈'},'借入':{c:'#85B4E1',e:'📌'},'还入':{c:'#A8CCEC',e:'↙️'},'其他收入':{c:'#8CA0B3',e:'✨'}
 };
 const catsOf=t=>t==='income'?INC_CATS:(t==='transfer'?TRANSFER_CATS:(t==='internal'?INTERNAL_CATS:EXP_CATS));
 const TYPE_LABEL={expense:'支出',income:'收入',transfer:'不计收支',internal:'内部划转'};
@@ -978,7 +999,7 @@ function trendChart(tx){
   const vals=days.map(d=>byDay[d]),mx=Math.max(...vals.map(Math.abs),1),W=600,H=150,pad=18;
   const x=i=>pad+i*(W-2*pad)/Math.max(1,days.length-1),y=v=>H/2-(v/mx)*(H/2-pad);
   const pts=vals.map((v,i)=>`${x(i)},${y(v)}`).join(' ');
-  const dots=vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${v>=0?'#34D399':'#F87171'}"/>`).join('');
+  const dots=vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${v>=0?'#3A9D78':'#C95B6B'}"/>`).join('');
   return `<div class="trend"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="${pad}" y1="${H/2}" x2="${W-pad}" y2="${H/2}" stroke="#E0F0FF" stroke-dasharray="4 3"/><polyline points="${pts}" fill="none" stroke="#85B4E1" stroke-width="3" stroke-linejoin="round"/>${dots}</svg><div style="display:flex;justify-content:space-between;font-size:9px;color:var(--muted)"><span>${days[0]}</span><span>${days[days.length-1]}</span></div></div>`;
 }
 function rangeLabel(key){
@@ -1398,7 +1419,7 @@ function rStats(){
   const mk=(cats,type)=>cats.map(c=>({n:c,v:tx.filter(t=>t.type===type&&t.cat===c).reduce((s,t)=>s+t.amt,0),c:CATS[c].c,e:CATS[c].e}));
   const exData=mk(EXP_CATS,'expense'),inData=mk(INC_CATS,'income');
   const exTotal=exData.reduce((s,d)=>s+d.v,0),inTotal=inData.reduce((s,d)=>s+d.v,0);
-  const ACC_COLORS=['#85B4E1','#34D399','#A8CCEC','#7FA8D4','#7DD3BD','#6FA3D9','#9FC9EA'];
+  const ACC_COLORS=['#85B4E1','#3A9D78','#A8CCEC','#7FA8D4','#7FC9AB','#6FA3D9','#9FC9EA'];
   const accData=type=>{
     const m={};tx.filter(t=>t.type===type).forEach(t=>{const n=t.accountName||'未设置账户';m[n]=(m[n]||0)+t.amt});
     const icons={bank:'🏦',wechat:'💬',alipay:'🅰️',cash:'💵',other:'💳'};
@@ -1435,32 +1456,80 @@ function rReport(){
   </div><div class="hint" style="margin-top:10px;font-size:13px">储蓄率 = 结余 ÷ 收入。${inc<=0?'当前无收入，储蓄率显示 0%。':''}</div></div>`);
   bindRange('report');
 }
-function rBudget(){
+function budBag(){
   let bag=inBook(DB.budgets)[0];
-  if(!bag){bag={bookId:bid(),values:{}};DB.budgets.push(bag);save()}
-  const vals=bag.values||{};
+  if(!bag){bag={bookId:bid(),months:{}};DB.budgets.push(bag);save()}
+  if(!bag.months||typeof bag.months!=='object')bag.months={};
+  /* 兼容旧数据结构：把原来的扁平 values 迁移为当前月份的预算，避免历史数据丢失 */
+  if(bag.values&&typeof bag.values==='object'&&Object.keys(bag.values).length){
+    const d=new Date(),k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    bag.months[k]=Object.assign({},bag.months[k]||{},bag.values);
+    delete bag.values;save();
+  }
+  return bag;
+}
+function budMonthKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`}
+function rBudget(){
+  const bag=budBag();
+  /* 预算按月份独立存储：budgets.months = { "2026-12": {"餐饮":1000}, "2027-01": {...} } */
+  const y=budgetCur.getFullYear(),m=budgetCur.getMonth()+1;
+  const ym=`${y}-${String(m).padStart(2,'0')}`;
+  const vals=bag.months[ym]||{};
+  const prevD=new Date(y,m-2,1),prevYm=budMonthKey(prevD);
+  const prevVals=bag.months[prevYm]||{};
+  const prevHas=Object.keys(prevVals).length>0;
+  const setCur=(c,v)=>{if(!bag.months[ym])bag.months[ym]={};bag.months[ym][c]=v;save()};
+  const delCur=(c)=>{if(bag.months[ym]){delete bag.months[ym][c];if(!Object.keys(bag.months[ym]).length)delete bag.months[ym]}save()};
   const spend={};EXP_CATS.filter(c=>!['理财','存款','贵金属','其他支出'].includes(c)).forEach(c=>spend[c]=0);
-  inBook(DB.tx).filter(t=>t.type==='expense').forEach(t=>{if(spend[t.cat]!==undefined)spend[t.cat]+=t.amt});
+  /* 仅统计当前查看月份的支出，不累加历史月份 */
+  inBook(DB.tx).filter(t=>t.type==='expense'&&String(t.date||'').startsWith(ym)).forEach(t=>{if(spend[t.cat]!==undefined)spend[t.cat]+=Number(t.amt)||0});
   const keys=Object.keys(vals);
-  const rows=keys.map(c=>{const b=vals[c]||0,used=spend[c]||0,pct=b?Math.min(100,used/b*100):0,over=b&&used>b;
-    return `<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><div class="ico" style="width:32px;height:32px">${(CATS[c]||{e:'✨'}).e}</div><b style="font-size:13px;flex:1">${c}</b>${moneyField(b,`data-bud="${c}" data-min="0" title="点击修改预算（回车保存）"`)}<button class="del-ico" data-delbud="${c}" title="删除该预算">${ICO_DEL}</button></div><div class="prog"><i class="${over?'over':''}" style="width:${pct}%"></i></div><div class="hint" style="margin-top:5px">已用 ${money(used)}　${b?(over?'已超支 '+money(used-b):'已用 '+pct.toFixed(0)+'%'):'未设置预算'}</div></div>`}).join('');
-  page(MODULES[4],rows+`<button class="btn add" id="newBudget">＋ 新增</button>`);
+  const rows=keys.map(c=>{const b=vals[c]||0,used=spend[c]||0,raw=b?used/b*100:0,pct=Math.min(100,raw),over=b>0&&used>b;
+    return `<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><div class="ico" style="width:32px;height:32px">${(CATS[c]||{e:'✨'}).e}</div><b style="font-size:13px;flex:1">${c}</b>${moneyField(b,`data-bud="${c}" data-min="0" title="点击修改预算（回车保存）"`)}<button class="del-ico" data-delbud="${c}" title="删除该预算">${ICO_DEL}</button></div><div class="prog bud"><i class="${over?'over':''}" style="width:${pct}%"></i></div><div class="hint" style="margin-top:5px">已用 ${money(used)} / ${money(b)}　${!b?'未设置预算':(over?`<span style="color:var(--red);font-weight:700">已超支 ${money(used-b)}</span>`:`已用 ${raw.toFixed(0)}%`)}</div></div>`}).join('');
+  const ymTxt=`${y}年${String(m).padStart(2,'0')}月`;
+  const emptyCard=`<div class="card" id="budEmpty" style="text-align:center;padding:24px 14px;margin-bottom:10px">
+    <div style="font-size:14px;font-weight:800;color:var(--pri-deep);margin-bottom:6px">本月暂未设置预算</div>
+    <div class="hint" style="margin-bottom:${prevHas?14:0}px">${ymTxt} 还没有任何分类预算，点击下方「＋ 新增」开始设置</div>
+    ${prevHas?`<button class="mini-btn" id="copyPrevBud" title="把 ${budMonthKey(prevD).slice(5,7)} 月的预算设置复制到 ${ym}">复制上月预算</button>`:''}
+  </div>`;
+  const monthBar=`<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+    <button class="mini-btn sec" id="budPrev">‹ 上个月</button>
+    <span class="mon-pick">
+      <b>${ymTxt} ▾</b>
+      <input type="month" id="monthPicker" value="${ym}" aria-label="选择月份">
+    </span>
+    <button class="mini-btn sec" id="budNext">下个月 ›</button></div>
+    <div class="hint" style="margin:-4px 0 10px;text-align:center">以下仅统计 <b style="color:var(--ink)">${ymTxt}</b> 的支出</div>`;
+  page(MODULES[4],monthBar+(keys.length?rows:emptyCard)+`<button class="btn add" id="newBudget">＋ 新增</button>`);
+  $('budPrev').onclick=()=>{budgetCur=new Date(y,m-2,1);render()};
+  $('budNext').onclick=()=>{budgetCur=new Date(y,m,1);render()};
+  $('monthPicker').onchange=e=>{
+    const v=String(e.target.value||'');
+    const mm=/^(\d{4})-(\d{2})$/.exec(v);
+    if(mm){budgetCur=new Date(+mm[1],+mm[2]-1,1);render()}
+  };
+  const cp=$('copyPrevBud');
+  if(cp)cp.onclick=()=>{
+    bag.months[ym]=Object.assign({},prevVals);save();render();
+    toast('已复制上月预算到 '+ymTxt);
+  };
   $('newBudget').onclick=()=>{
     const rest=EXP_CATS.filter(c=>vals[c]===undefined);
+    if(!rest.length){toast('所有分类都已设置预算');return}
     openSheet(`<h3>新增分类预算</h3><div class="field"><label>分类</label><select id="nbCat">${rest.map(c=>`<option>${c}</option>`).join('')}</select></div>
-      <div class="field"><label>月度预算金额</label><input id="nbVal" class="pop-num" type="number" step="0.01" placeholder="0.00" onfocus="this.select()"></div>
+      <div class="field"><label>月度预算金额（${ymTxt}）</label><input id="nbVal" class="pop-num" type="number" step="0.01" placeholder="0.00" onfocus="this.select()"></div>
       <button class="btn add" id="nbOk">保存</button><button class="close" onclick="closeSheet()">✕</button>`);
     $('nbOk').onclick=()=>{
       const v=parseFloat($('nbVal').value);if(!v||v<=0){toast('请输入有效预算金额');return}
-      vals[$('nbCat').value]=+v.toFixed(2);bag.values=vals;save();closeSheet();render();toast('预算已新增');
+      setCur($('nbCat').value,+v.toFixed(2));closeSheet();render();toast('预算已新增');
     };
   };
   bindNumInputs($('content'),(el,v)=>{
     const c=el.dataset.bud;if(c===undefined)return;
-    vals[c]=v;bag.values=vals;save();toast('预算已更新');refreshAfterEdit();
+    setCur(c,v);toast('预算已更新');refreshAfterEdit();
   });
   $('content').querySelectorAll('[data-delbud]').forEach(el=>el.onclick=()=>{
-    if(confirm('确定删除「'+el.dataset.delbud+'」的预算？')){delete vals[el.dataset.delbud];bag.values=vals;save();render();toast('预算已删除')}
+    if(confirm('确定删除「'+el.dataset.delbud+'」的预算？')){delCur(el.dataset.delbud);render();toast('预算已删除')}
   });
 }
 function rAccount(){
@@ -1816,6 +1885,8 @@ function addGoalDialog(){
   };
 }
 let calCur=new Date();
+/* 预算页当前查看月份（独立于日历） */
+let budgetCur=new Date();
 function rCalendar(){
   const y=calCur.getFullYear(),m=calCur.getMonth(),first=new Date(y,m,1),start=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
   const tx=inBook(DB.tx),byDay={};
@@ -1843,7 +1914,7 @@ let chatLog=[];
 function aiAnswer(q){
   if(/储蓄|结余|存钱/.test(q)){const {inc,exp}=moneyInBook();const rate=inc>0?((inc-exp)/inc*100):0;return `当前账本累计收入 ${money(inc)}、支出 ${money(exp)}，储蓄率 ${rate.toFixed(1)}%。${rate>=30?'储蓄率健康，继续保持！':'储蓄率偏低，建议减少非必要开支。'}`}
   if(/支出|花费|花哪|最大/.test(q)){const tx=inBook(DB.tx).filter(t=>t.type==='expense');const m={};tx.forEach(t=>m[t.cat]=(m[t.cat]||0)+t.amt);const top=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];return top?`支出最多的是「${top[0]}」，累计 ${money(top[1])}。建议关注这一类开支。`:'暂无支出数据。'}
-  if(/预算|超支/.test(q)){const vals=(inBook(DB.budgets)[0]||{}).values||{};const out=[];Object.keys(vals).forEach(c=>{const used=inBook(DB.tx).filter(t=>t.type==='expense'&&t.cat===c).reduce((s,t)=>s+t.amt,0);if(used>vals[c])out.push(c)});return out.length?`以下分类已超预算：${out.join('、')}。`:'目前没有分类超预算，做得不错！'}
+  if(/预算|超支/.test(q)){const bag=budBag();const mk=budMonthKey(budgetCur);const vals=bag.months[mk]||{};const out=[];Object.keys(vals).forEach(c=>{const used=inBook(DB.tx).filter(t=>t.type==='expense'&&t.cat===c&&String(t.date||'').startsWith(mk)).reduce((s,t)=>s+t.amt,0);if(used>vals[c])out.push(c)});return out.length?`${budgetCur.getFullYear()}年${String(budgetCur.getMonth()+1).padStart(2,'0')}月以下分类已超预算：${out.join('、')}。`:'当前月份没有分类超预算，做得不错！'}
   if(/目标|攒钱/.test(q)){const gs=inBook(DB.goals);if(!gs.length)return '还没有攒钱目标，去「目标」模块新建一个吧！';return gs.map(g=>`${g.name}：${(goalSaved(g)/g.target*100).toFixed(0)}%（${money(goalSaved(g))}/${money(g.target)}）`).join('；')}
   if(/资产|净资产|理财|持仓/.test(q)){const h=holdingVals();return `净资产 ${money(netAsset())}；贵金属当前持仓金额 ${money(h.gold)}（初始 ${money(h.baseGold)} + 明细净额，手动数量 ${h.base.goldQty}），理财当前持仓金额 ${money(h.fund)}（初始 ${money(h.baseFund)} + 明细净额）。当前持仓金额 = 初始持仓金额 + 购买 − 赎回。`}
   return '我可以帮你分析储蓄率、支出结构、预算超支、攒钱目标和资产持仓。试试点上面的快捷问题，或换一种说法～';
@@ -1900,8 +1971,9 @@ function rSettings(){
   <div class="card"><h3 class="fold-title" id="foldSql">开发者选项 / 首次使用配置 <span class="arrow">▼</span></h3></div>
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn" id="billImpBtn" style="width:100%">导入账单并识别</button>
-    <div class="btn-row" style="margin-top:8px"><button class="btn-ghost" id="expData">导出数据</button><button class="btn-ghost" id="impData">导入数据</button></div>
-    <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV），自动识别消费明细，优先按交易订单号去重（同一时间、金额的不同订单分别计入）；导出为完整 JSON 备份；导入数据会覆盖当前浏览器数据。</div></div>
+    <div class="btn-row" style="margin-top:8px"><button class="btn-ghost dual" id="expData" title="导出完整 JSON 备份"><b>导出 JSON</b><small>完整备份</small></button><button class="btn-ghost dual" id="expCsv" title="导出当前账本明细为 CSV 表格"><b>导出 CSV</b><small>表格数据</small></button></div>
+    <button class="btn-ghost" id="impData" style="width:100%;margin-top:8px">导入数据（JSON 备份）</button>
+    <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV），自动识别消费明细，优先按交易订单号去重（同一时间、金额的不同订单分别计入）；「导出 JSON」为完整数据备份（可再导入还原）；「导出 CSV」仅导出当前账本的明细流水（日期 / 类型 / 分类 / 金额 / 备注 / 账户），带 BOM 头可直接用 Excel 打开；导入 JSON 会覆盖当前浏览器数据。</div></div>
   <div class="card"><h3>关于数据</h3><div class="hint">登录并配置云端后数据可上传到你的 Supabase 云端实现跨设备同步；未登录时数据仅存本机浏览器 localStorage。各账本数据相互隔离。</div></div>`);
   $('foldCloud').onclick=cloudSheet;
   $('foldSql').onclick=sqlSheet;
@@ -1910,6 +1982,7 @@ function rSettings(){
   $('newBook').onclick=newBookDialog;
   $('billImpBtn').onclick=billImportDialog;
   $('expData').onclick=exportData;
+  $('expCsv').onclick=exportCSV;
   $('impData').onclick=importData;
 }
 function cloudSheet(){
@@ -1943,6 +2016,38 @@ function exportData(){
     const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='记账工作台备份_'+dstr(new Date())+'.json';document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('已导出备份文件');
+  }catch(e){toast('导出失败：'+e.message)}
+}
+/* 导出当前账本明细流水的 CSV：BOM 头防 Excel 乱码，含逗号/引号/换行的字段加双引号并转义 */
+function csvCell(v){
+  const s=String(v==null?'':v);
+  return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+}
+function exportCSV(){
+  try{
+    const accs=inBook(DB.accounts);
+    const nameOf=id=>{const a=accs.find(x=>x.id===id);return a?a.name:''};
+    const typeLabel=t=>t==='income'?'收入':(t==='expense'?'支出':'转账');
+    const list=inBook(DB.tx).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+    const lines=list.map(t=>{
+      let acc='';
+      if(isDual(t.type)){
+        const from=t.fromName||nameOf(t.fromId),to=t.toName||nameOf(t.toId);
+        acc=[from,to].filter(Boolean).join(' → ');
+      }else{
+        acc=t.accountName||nameOf(t.accountId)||'';
+      }
+      const amt=Number(t.amt)||0;
+      return [t.date||'',typeLabel(t.type),t.cat||'',amt.toFixed(2),t.note||'',acc].map(csvCell).join(',');
+    });
+    const head=['日期','类型','分类','金额','备注','账户'].join(',');
+    const csv='\uFEFF'+[head,...lines].join('\r\n')+'\r\n';
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='我的账单_'+dstr(new Date())+'.csv';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    toast('已导出 CSV 账单（'+list.length+' 条）');
   }catch(e){toast('导出失败：'+e.message)}
 }
 function importData(){
@@ -2312,7 +2417,7 @@ function newBookDialog(){
     if(!emo)emo='🌸';
     const id='b'+Date.now();DB.books.push({id,name,emoji:emo});
     DB.accounts.push({id:id+'-a1',bookId:id,name:'默认账户',type:'bank',initBalance:0});
-    DB.budgets.push({bookId:id,values:{}});DB.holdings.push({bookId:id,goldQty:0,goldAmt:0,fundAmt:0,products:[]});
+    DB.budgets.push({bookId:id,months:{}});DB.holdings.push({bookId:id,goldQty:0,goldAmt:0,fundAmt:0,products:[]});
     save();switchBook(id);
   };
   $('nbEmoji').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('nbOk').click()}};
