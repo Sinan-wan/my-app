@@ -1520,19 +1520,30 @@ function rStats(){
   bindRange('stats');
 }
 function rReport(){
-  const tx=rangeTx('report');
+  const y=reportCur.getFullYear(),m=reportCur.getMonth()+1;
+  const ym=`${y}-${String(m).padStart(2,'0')}`,ymTxt=`${y}年${String(m).padStart(2,'0')}月`;
+  const tx=inBook(DB.tx).filter(t=>String(t.date||'').startsWith(ym));
   const inc=tx.filter(t=>t.type==='income').reduce((s,t)=>s+t.amt,0);
   const exp=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amt,0);
   const bal=inc-exp,rate=inc>0?(bal/inc*100):0;
   const rateColor=inc<=0?'var(--muted)':(rate>=0?'var(--green)':'var(--red)');
-  page(MODULES[3],`<div class="card"><h3>报表时间范围</h3>${rangePicker('report')}</div>
-  <div class="card"><h3>${RANGE.report.s} ~ ${RANGE.report.e} 财务概览</h3><div class="report-grid">
+  const monthBar=`<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+    <button class="mini-btn sec" id="repPrev">‹ 上个月</button>
+    <span class="mon-pick"><b>${ymTxt} ▾</b><input type="month" id="monthPicker" value="${ym}" aria-label="选择月份"></span>
+    <button class="mini-btn sec" id="repNext">下个月 ›</button></div>
+    <div class="hint" style="margin:-4px 0 10px;text-align:center">以下仅统计 <b style="color:var(--ink)">${ymTxt}</b> 的收支</div>`;
+  page(MODULES[3],monthBar+`<div class="card"><h3>${ymTxt} 财务概览</h3><div class="report-grid">
     <div class="stat"><div class="k">收入</div><div class="v g">${money(inc)}</div></div>
     <div class="stat"><div class="k">支出</div><div class="v r">${money(exp)}</div></div>
     <div class="stat"><div class="k">结余</div><div class="v" style="color:${bal>=0?'var(--green)':'var(--red)'}">${money(bal)}</div></div>
     <div class="stat"><div class="k">储蓄率</div><div class="v" style="color:${rateColor}">${inc>0?rate.toFixed(1)+'%':'0%'}</div></div>
   </div><div class="hint" style="margin-top:10px;font-size:13px">储蓄率 = 结余 ÷ 收入。${inc<=0?'当前无收入，储蓄率显示 0%。':''}</div></div>`);
-  bindRange('report');
+  $('repPrev').onclick=()=>{reportCur=new Date(y,m-2,1);rReport()};
+  $('repNext').onclick=()=>{reportCur=new Date(y,m,1);rReport()};
+  $('monthPicker').onchange=e=>{
+    const mm=/^(\d{4})-(\d{2})$/.exec(String(e.target.value||''));
+    if(mm){reportCur=new Date(+mm[1],+mm[2]-1,1);rReport()}
+  };
 }
 function budBag(){
   let bag=inBook(DB.budgets)[0];
@@ -1968,6 +1979,8 @@ function addGoalDialog(){
 let calCur=new Date();
 /* 预算页当前查看月份（独立于日历） */
 let budgetCur=new Date();
+/* 报表页当前统计月份（独立于日历与预算） */
+let reportCur=new Date();
 function rCalendar(){
   const y=calCur.getFullYear(),m=calCur.getMonth(),first=new Date(y,m,1),start=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
   const tx=inBook(DB.tx),byDay={};
@@ -1981,8 +1994,15 @@ function rCalendar(){
     const tip=v?` title="收入 ${money(v.in||0)} · 支出 ${money(v.out||0)} · 净额 ${money(net)}"`:'';
     cells+=`<div class="cal-d" data-d="${key}"${tip}>${d}${sub}</div>`;
   }
-  page(MODULES[9],`<div class="card"><div class="cal-head"><button id="calPrev">‹</button><b style="font-size:14px">${y}年${m+1}月</b><button id="calNext">›</button></div><div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-w">${w}</div>`).join('')}${cells}</div></div><div class="card" id="dayDetail"><div class="hint">点击日期查看当天流水</div></div>`);
+  const ym=`${y}-${String(m+1).padStart(2,'0')}`;
+  page(MODULES[9],`<div class="card"><div class="cal-head"><button id="calPrev">‹</button>
+    <span class="mon-pick"><b>${y}年${String(m+1).padStart(2,'0')}月 ▾</b><input type="month" id="monthPicker" value="${ym}" aria-label="选择月份"></span>
+    <button id="calNext">›</button></div><div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-w">${w}</div>`).join('')}${cells}</div></div><div class="card" id="dayDetail"><div class="hint">点击日期查看当天流水</div></div>`);
   $('calPrev').onclick=()=>{calCur=new Date(y,m-1,1);rCalendar()};$('calNext').onclick=()=>{calCur=new Date(y,m+1,1);rCalendar()};
+  $('monthPicker').onchange=e=>{
+    const mm=/^(\d{4})-(\d{2})$/.exec(String(e.target.value||''));
+    if(mm){calCur=new Date(+mm[1],+mm[2]-1,1);rCalendar()}
+  };
   $('content').querySelectorAll('.cal-d[data-d]').forEach(el=>el.onclick=()=>{
     $('content').querySelectorAll('.cal-d').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');
     const list=tx.filter(t=>t.date===el.dataset.d);
