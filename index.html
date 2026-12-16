@@ -669,8 +669,10 @@ try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||n
 const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(CLOUD));
 /* AI 财富顾问（智谱 GLM）配置：API Key 仅存本机，不随云端同步 */
 const AI_KEY='lg_ai_cfg_v1';
-const AI_CFG={apiKey:'',model:'glm-4-flash',proxy:''};
+const AI_CFG={apiKey:'',model:'glm-4.7-flash',proxy:''};
 try{const a=JSON.parse(localStorage.getItem(AI_KEY));if(a){AI_CFG.apiKey=a.apiKey||'';if(a.model)AI_CFG.model=a.model;if(a.proxy)AI_CFG.proxy=a.proxy}}catch(e){}
+/* 旧版本默认值 glm-4-flash / 已下线的 glm-4-flashx 自动迁移为 GLM-4.7-Flash */
+if(!AI_CFG.model||AI_CFG.model==='glm-4-flash'||AI_CFG.model==='glm-4-flashx')AI_CFG.model='glm-4.7-flash';
 const saveAICfg=()=>localStorage.setItem(AI_KEY,JSON.stringify(AI_CFG));
 /* AI 云端代理：优先走代理（Key 藏在 Cloudflare Worker 里，不进前端），否则用本机填写的 Key 直连 */
 const AI_PROXY_BUILTIN='https://lucky-river-e2f5lg-ai-proxy.2621477970.workers.dev';
@@ -2117,7 +2119,7 @@ function rCalendar(){
   });
 }
 
-/* ========== AI 财富顾问（智谱 GLM-4-Flash + 本地规则兜底） ========== */
+/* ========== AI 财富顾问（智谱 GLM-4.7-Flash + 本地规则兜底） ========== */
 let chatLog=[];
 let aiInsightCache=''; // GLM 生成的智能洞察 HTML，重渲染时保留
 const GLM_URL='https://open.bigmodel.cn/api/paas/v4/chat/completions';
@@ -2160,7 +2162,7 @@ async function callGLM(messages){
     headers['Authorization']='Bearer '+AI_CFG.apiKey;
   }
   const res=await fetch(url,{method:'POST',headers,
-    body:JSON.stringify({model:AI_CFG.model||'glm-4-flash',messages,temperature:0.7,max_tokens:1024,stream:false})});
+    body:JSON.stringify({model:AI_CFG.model||'glm-4.7-flash',messages,temperature:0.7,max_tokens:1024,stream:false})});
   const j=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(j.error&&(j.error.message||j.error.code)||('HTTP '+res.status));
   const txt=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
@@ -2168,11 +2170,15 @@ async function callGLM(messages){
   return String(txt).trim();
 }
 const AI_SYS='你是「记账工作台」App 里的 AI 财富顾问。请用简体中文、亲切简洁地回答用户关于个人财务的问题，基于提供的账本数据给出具体分析和可执行建议。回答控制在 120 字以内，不要使用 markdown 标题，不要编造数据。';
-/* 可选模型（必须与 Worker 白名单一致；均为智谱免费模型） */
+/* 可选模型（必须与 Worker 白名单一致；均为免费模型） */
 const AI_MODELS=[
-  {v:'glm-4-flash',label:'glm-4-flash（免费）'},
-  {v:'glm-4-flashx',label:'glm-4-flashx（免费·更快）'}
+  {v:'glm-4.7-flash',label:'glm-4.7-flash（智谱）'},
+  {v:'Qwen/Qwen3-8B',label:'Qwen3-8B（硅基流动）'}
 ];
+const AI_MODEL_NAMES={'glm-4.7-flash':'GLM-4.7-Flash','Qwen/Qwen3-8B':'Qwen3-8B','glm-4-flash':'GLM-4-Flash'};
+const aiModelName=()=>AI_MODEL_NAMES[AI_CFG.model]||AI_CFG.model||'GLM-4.7-Flash';
+const aiModelVendor=()=>/^Qwen\//i.test(AI_CFG.model||'')?'硅基流动':'智谱';
+const aiModelFull=()=>aiModelName()+'（'+aiModelVendor()+'）';
 const aiModelLabel=()=>{const m=AI_MODELS.find(x=>x.v===AI_CFG.model);return (m||AI_MODELS[0]).label};
 /* 问答：优先 GLM（代理或直连），失败/未配置降级到本地规则 */
 async function aiAnswer(q){
@@ -2192,7 +2198,7 @@ function aiSectionHTML(){
     (inBook(DB.goals)||[]).length?`🎯 你正在推进 ${inBook(DB.goals).length} 个攒钱目标，坚持下去！`:'🎯 还没有攒钱目标，去「目标」模块新建一个吧。'
   ];
   const qs=['我的储蓄率怎么样？','钱都花在哪了？','有超预算的吗？','攒钱目标进度？','资产和持仓情况？'];
-  const curModelName=(AI_CFG.model==='glm-4-flashx')?'GLM-4-FlashX':'GLM-4-Flash';
+  const curModelName=aiModelName();
   const modelTag=aiReady()?`<span style="font-size:10px;font-weight:600;color:var(--pri);background:#EAF3FD;padding:2px 7px;border-radius:8px;margin-left:6px">${curModelName}</span>`:'<span style="font-size:10px;font-weight:600;color:#8CA0B3;background:#F0F4F8;padding:2px 7px;border-radius:8px;margin-left:6px">本地规则</span>';
   const insightHTML=aiInsightCache||insights.map(x=>`<div class="hint" style="margin-bottom:7px;font-size:12px">${x}</div>`).join('');
   return `<div class="card"><h3>AI 财富顾问 · 智能洞察${modelTag}</h3><div id="aiInsights">${insightHTML}</div></div>
@@ -2254,7 +2260,7 @@ function rSettings(){
   page(MODULES[11],`
   <div class="card"><h3>我的账本</h3>${books}<button class="btn add" id="newBook">＋ 新建账本</button></div>
   <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div><div class="soft-tip">登录状态会自动续期，若过期请重新登录。</div></div>
-  <div class="card"><h3 class="fold-title" id="foldAI">AI 财富顾问 <span class="arrow">▸ 点击展开</span></h3><div class="hint">模型：${AI_CFG.model==='glm-4-flashx'?'GLM-4-FlashX':'GLM-4-Flash'}（智谱）　状态：${aiReady()?'<span style="color:var(--green)">已启用 ✅'+(aiProxyUrl()?'（云端代理）':'（本机 Key）')+'</span>':'<span style="color:var(--muted)">未配置（使用本地规则）</span>'}</div></div>
+  <div class="card"><h3 class="fold-title" id="foldAI">AI 财富顾问 <span class="arrow">▸ 点击展开</span></h3><div class="hint">模型：${aiModelFull()}　状态：${aiReady()?'<span style="color:var(--green)">已启用 ✅'+(aiProxyUrl()?'（云端代理）':'（本机 Key）')+'</span>':'<span style="color:var(--muted)">未配置（使用本地规则）</span>'}</div></div>
   <div class="card"><h3 class="fold-title" id="foldSql">开发者选项 / 首次使用配置 <span class="arrow">▼</span></h3></div>
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn" id="billImpBtn" style="width:100%">导入账单并识别</button>
@@ -2296,7 +2302,7 @@ function aiCfgSheet(){
   const on=aiReady(), hasBuiltin=!!AI_PROXY_BUILTIN, curProxy=aiProxyUrl(), clearLabel=hasBuiltin?'恢复默认':'清除配置';
   const statusTxt=(hasBuiltin&&!AI_CFG.proxy)?'✅ 已内置云端代理，开箱即用（无需填写 Key）':(on?'<span style="color:var(--green)">已启用 ✅</span>':'<span style="color:var(--muted)">未配置（使用本地规则）</span>');
   openSheet(`<h3>AI 财富顾问配置</h3>
-    <div class="hint" style="margin-bottom:10px">接入智谱 <b>GLM-4-Flash</b>（免费模型）。当前状态：${statusTxt}${curProxy?'<br>请求走代理：<b>'+escHtml(curProxy)+'</b>（Key 存在服务端，网页源码里不暴露）':''}</div>
+    <div class="hint" style="margin-bottom:10px">支持 <b>智谱 GLM-4.7-Flash</b> 与 <b>硅基流动 Qwen3-8B</b>（均为免费模型）。当前状态：${statusTxt}${curProxy?'<br>请求走代理：<b>'+escHtml(curProxy)+'</b>（Key 存在服务端，网页源码里不暴露）':''}</div>
     <div class="field"><label>自定义代理地址（可选）</label><input id="aiProxy" placeholder="https://xxxx.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
     <div class="field"><label>智谱 API Key（可选，仅在未使用代理时生效）</label><input id="aiKey" type="password" placeholder="粘贴你的 API Key（如 xxxxx.xxxxx）" value="${escHtml(AI_CFG.apiKey)}"></div>
     <div class="hint" style="margin:-2px 0 10px">模型选择已移至首页「AI 财富顾问 · 问问顾问」标题右侧，点击即可切换（当前：${escHtml(aiModelLabel())}）。</div>
@@ -2310,7 +2316,7 @@ function aiCfgSheet(){
     if(!px&&!hasBuiltin&&!k){toast('请填写 API Key 或代理地址');return}
     AI_CFG.apiKey=k;AI_CFG.proxy=px;
     aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();
-    toast(aiProxyUrl()?'AI 财富顾问已启用（云端代理 · GLM-4-Flash）':'AI 财富顾问已启用（GLM-4-Flash）');
+    toast(aiProxyUrl()?'AI 财富顾问已启用（云端代理 · '+aiModelName()+'）':'AI 财富顾问已启用（'+aiModelName()+'）');
   };
   if($('aiClear'))$('aiClear').onclick=()=>{AI_CFG.apiKey='';AI_CFG.proxy='';aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();toast(hasBuiltin?'已恢复默认（使用内置代理）':'已清除配置，恢复本地规则')};
   $('aiTest').onclick=async()=>{
