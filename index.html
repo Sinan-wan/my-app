@@ -54,9 +54,10 @@ button{cursor:pointer}
 .side-head .side-sub{font-size:9px;color:var(--muted);letter-spacing:1px;margin-top:3px}
 .side-book{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:var(--gradAdd);color:#fff;
   padding:9px 8px;border-radius:16px;font-size:12.5px;font-weight:600;margin-bottom:10px;box-shadow:0 4px 12px rgba(133,180,225,.22)}
+.side-book #bookName{display:block;width:2em;max-width:2em;white-space:normal;word-break:break-all;text-align:center;line-height:1.3}
 .side-nav{flex:1}
-.side-nav a{display:flex;align-items:center;justify-content:center;padding:13px 6px;border-radius:16px;font-size:12.5px;text-align:center;
-  color:#8CA0B3;cursor:pointer;margin-bottom:8px;transition:.15s;line-height:1.6}
+.side-nav a{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 8px;border-radius:12px;font-size:12.5px;text-align:center;white-space:nowrap;
+  color:#8CA0B3;cursor:pointer;margin:0 4px 6px;transition:.15s;line-height:1.3}
 .side-nav a.active{background:#E0F0FF;color:#85B4E1;font-weight:800;box-shadow:inset 0 0 0 1px rgba(133,180,225,.18)}
 .side-nav a:hover{background:#E8F1FA}
 .side-account{border-top:1px solid var(--line);padding:10px 4px 0;margin-top:6px;font-size:11px;color:var(--muted);line-height:1.6;cursor:pointer;text-align:center}
@@ -70,8 +71,8 @@ button{cursor:pointer}
 .hamburger:active{transform:scale(.94)}
 .drawer-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:209}
 .drawer-overlay.show{display:block}
-.drawer-close{display:none;position:absolute;right:10px;top:15px;font-size:20px;line-height:1;
-  color:var(--muted);padding:4px 8px;border-radius:9px}
+.drawer-close{display:none;font-size:22px;line-height:1;
+  color:var(--muted);padding:2px 8px 2px 2px;border-radius:9px}
 .drawer-close:hover{background:rgba(140,160,179,.14)}
 
 /* Banner */
@@ -85,6 +86,9 @@ button{cursor:pointer}
 .banner .txt{position:relative;z-index:2;background:transparent;padding:0}
 .banner .txt h1{font-size:20px;font-weight:800;color:var(--ink);letter-spacing:.2px}
 .banner .txt p{font-size:11.5px;color:var(--muted);margin-top:5px;max-width:260px}
+.banner .bn-right{position:absolute;right:16px;top:50%;transform:translateY(-50%);z-index:3;
+  max-width:46%;text-align:right;font-size:12.5px;font-weight:700;color:var(--pri-deep);
+  background:#EAF3FD;border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;line-height:1.35}
 
 /* 纯白卡片 + 浅蓝柔和阴影 */
 .card{background:#FFFFFF;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 16px rgba(133,180,225,.15);padding:16px;margin-bottom:12px}
@@ -236,6 +240,14 @@ button{cursor:pointer}
   border-bottom:1px dashed rgba(133,180,225,.7);padding:2px 3px;line-height:1.5;white-space:nowrap;
   -webkit-tap-highlight-color:transparent;user-select:none}
 .num-edit:hover{background:#F4F8FD;border-bottom-color:var(--pri)}
+/* 预算金额放大到 16px（展示态与编辑态） */
+.num-edit[data-bud],.num-inline[data-bud]{font-size:16px}
+/* 目标页金额：¥ 与数字同处一个蓝色方框内，整体 16px */
+.goal-money .num-wrap{display:inline-flex;align-items:center;gap:2px;background:#EAF3FD;border:1px solid rgba(133,180,225,.45);
+  border-radius:8px;padding:3px 8px;min-height:0;vertical-align:middle}
+.goal-money .cur{position:static;transform:none;font-size:16px;font-weight:700;color:var(--pri-deep)}
+.goal-money .num-inline{font-size:16px;font-weight:700;color:var(--pri-deep);background:transparent;border:0;padding:0;min-width:30px;width:auto;box-shadow:none;line-height:1.4}
+.goal-money .num-inline:hover,.goal-money .num-inline:focus{background:transparent;border:0;box-shadow:none}
 .field input.pop-num{font-size:20px;font-weight:800;color:#2C3E50;border:1.5px solid var(--pri3);box-shadow:var(--shSoft2)}
 .field input.pop-num:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(133,180,225,.2),0 4px 12px rgba(133,180,225,.35)}
 /* 理财持仓卡片：顶部(名称/数量) · 中部(当前金额｜收益) · 底部(初始金额/公式/删除) */
@@ -375,13 +387,25 @@ button{cursor:pointer}
 .ui-trigger .ut-val.ph{color:#A9B8C8;font-weight:400}
 .ui-trigger .ut-arrow{color:var(--muted);font-size:12px}
 .ui-trigger:active{background:#EAF3FD}
-/* 日期面板：年/月/日 三列滚动 */
-.ui-date-cols{display:flex;gap:8px;justify-content:center;margin-bottom:12px}
-.ui-date-col{flex:1;max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:12px;background:#F7FAFE;border:1.5px solid var(--line);scroll-behavior:smooth}
-.ui-date-cell{width:100%;padding:10px 4px;text-align:center;font-size:13px;color:var(--muted);border-radius:8px;transition:.14s}
-.ui-date-cell.on{background:#EAF3FD;color:var(--pri-deep);font-weight:800;font-size:15px}
+/* 日期滚轮：行高44、可视5行220px，选中项锁定第3行，三列统一在一个整体区域 */
+.ui-wheel{position:relative;height:220px;margin-bottom:12px;border-radius:12px;overflow:hidden;background:#F7FAFE}
+.ui-date-cols{position:relative;z-index:1;display:flex;gap:8px;justify-content:center;height:220px}
+.ui-date-col{position:relative;flex:0 1 72px;width:72px;height:220px;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  scroll-snap-type:y mandatory;padding:88px 0;text-align:center}
+.ui-date-cell{width:100%;height:44px;line-height:44px;padding:0;text-align:center;font-size:15px;font-weight:600;
+  color:#8CA0B3;scroll-snap-align:center;transition:color .14s}
+.ui-date-cell.on{color:#1E4E79;font-weight:800}
 .ui-date-col::-webkit-scrollbar{width:0}
-.ui-date-prev,.ui-date-next{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin-bottom:6px;padding:0 4px}
+.ui-wheel-band{position:absolute;left:8px;right:8px;top:88px;height:44px;background:#E0F0FF;
+  border-radius:8px;pointer-events:none;z-index:0}
+.ui-wheel-mask{position:absolute;left:0;right:0;height:88px;pointer-events:none;z-index:2}
+.ui-wheel-mask.top{top:0;background:linear-gradient(to bottom,#F7FAFE 20%,rgba(247,250,254,0))}
+.ui-wheel-mask.bot{bottom:0;background:linear-gradient(to top,#F7FAFE 20%,rgba(247,250,254,0))}
+.ui-date-cols.month-cols{max-width:240px;margin:0 auto}
+.ui-act-row{display:flex;gap:8px;margin-top:2px}
+.ui-act{flex:1;padding:13px 0;border-radius:var(--r-sm);font-size:13px;font-weight:700}
+.ui-act.cancel{background:#F0F4F8;color:var(--muted)}
+.ui-act.ok{background:var(--gradAdd);color:#fff;box-shadow:0 4px 12px rgba(133,180,225,.35)}
 /* 数字键盘 */
 .ui-num-label{text-align:center;font-size:12px;color:var(--muted);margin-bottom:6px}
 .ui-num-val{text-align:center;font-size:30px;font-weight:800;color:var(--pri-deep);padding:6px 0 14px;letter-spacing:.5px;min-height:44px}
@@ -425,18 +449,17 @@ button{cursor:pointer}
 .tx-tab{flex:1;padding:9px 2px;border-radius:9px;font-size:12px;font-weight:700;color:var(--muted);transition:.18s;white-space:nowrap}
 .tx-tab.on{background:var(--grad);color:#fff;box-shadow:0 4px 12px rgba(133,180,225,.38)}
 .tx-tab:active{transform:scale(.96)}
-.tx-amt-wrap{display:flex;align-items:center;justify-content:center;gap:2px;margin:2px auto 18px}
-.tx-yen{font-size:26px;font-weight:800;color:var(--ink);line-height:1;transform:translateY(2px)}
-.tx-amt{width:auto;max-width:70%;border:0;background:transparent;text-align:left;font-size:40px;font-weight:800;color:var(--ink);letter-spacing:.5px;padding:4px 0;line-height:1.15;-moz-appearance:textfield;appearance:textfield}
+.tx-amt-wrap{display:flex;align-items:baseline;justify-content:center;gap:3px;margin:2px auto 18px;width:100%}
+.tx-yen{font-size:26px;font-weight:800;color:var(--ink);line-height:1}
+.tx-amt{width:auto;max-width:74%;border:0;background:transparent;text-align:left;font-size:40px;font-weight:800;color:var(--ink);letter-spacing:.5px;padding:4px 0;line-height:1.15;-moz-appearance:textfield;appearance:textfield}
 .tx-amt::-webkit-outer-spin-button,.tx-amt::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .tx-amt::placeholder{color:rgba(140,160,179,.32);font-weight:700}
-.tx-amt-tip{font-size:10.5px;color:var(--muted);margin-top:3px;text-align:center}
 .tx-sec{display:flex;align-items:center;justify-content:space-between;margin:0 auto 9px}
 .tx-sec span{font-size:11px;color:var(--muted)}
-.tx-cat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:16px}
-.cat-cell{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 1px;border-radius:10px;background:transparent;box-shadow:none;transition:.16s;border:0}
-.cat-cell .ce{width:26px;height:26px;border-radius:50%;background:#EAF3FD;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;transition:.16s}
-.cat-cell .cn{font-size:8.5px;color:var(--muted);font-weight:600;text-align:center;line-height:1.2;white-space:nowrap}
+.tx-cat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin-bottom:16px}
+.cat-cell{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 1px;border-radius:10px;background:transparent;box-shadow:none;transition:.16s;border:0}
+.cat-cell .ce{width:34px;height:34px;border-radius:50%;background:#EAF3FD;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;transition:.16s}
+.cat-cell .cn{font-size:11px;color:var(--muted);font-weight:600;text-align:center;line-height:1.2;white-space:nowrap}
 .cat-cell.on .ce{background:var(--pri);box-shadow:0 3px 8px rgba(133,180,225,.35);transform:scale(1.06)}
 .cat-cell.on .cn{color:var(--pri-deep);font-weight:800}
 .cat-cell:active{transform:scale(.95)}
@@ -492,13 +515,13 @@ button{cursor:pointer}
   .sidebar{left:-100%;width:80px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
     transition:left .28s cubic-bezier(.22,1,.36,1)}
   .sidebar.open{left:0}
-  .side-head{padding:0 0 12px;justify-content:center}
+  .side-head{padding:0 0 12px;justify-content:flex-start}
   .side-head .brand,.side-head .side-sub{display:none}
   .side-head .logo{width:28px;height:28px;border-radius:9px}
   .side-book{font-size:12.5px;padding:9px 8px;margin-bottom:4px}
   .side-nav{border-top:1px solid var(--line);padding-top:10px}
-  .side-nav a{font-size:13px;padding:12px 16px 12px 24px;margin-bottom:2px;line-height:normal;
-    justify-content:flex-start;text-align:left}
+  .side-nav a{font-size:13px;padding:11px 6px;margin:0 3px 3px;line-height:1.35;
+    justify-content:center;text-align:center;white-space:nowrap;border-radius:12px}
   .side-account{font-size:11px;padding:10px 4px 0}
   .drawer-close{display:inline-flex}
   .content{margin-left:0;max-width:480px;padding:58px 14px 120px}
@@ -513,15 +536,15 @@ button{cursor:pointer}
     transition:left .28s cubic-bezier(.22,1,.36,1)}
   .sidebar.open{left:0}
   /* 抽屉态：隐藏品牌文字，仅保留 logo */
-  .side-head{padding:0 0 12px;justify-content:center}
+  .side-head{padding:0 0 12px;justify-content:flex-start}
   .side-head .brand,.side-head .side-sub{display:none}
   .side-head .logo{width:26px;height:26px;border-radius:8px}
   .side-book{font-size:12.5px;padding:9px 8px;margin-bottom:4px}
   /* 账本按钮与菜单之间的浅色分割线 */
   .side-nav{border-top:1px solid var(--line);padding-top:10px}
   /* 菜单项紧凑：缩小上下 padding、取消固定行高、左对齐 */
-  .side-nav a{font-size:13px;padding:12px 16px 12px 24px;margin-bottom:2px;line-height:normal;
-    justify-content:flex-start;text-align:left}
+  .side-nav a{font-size:13px;padding:11px 6px;margin:0 3px 3px;line-height:1.35;
+    justify-content:center;text-align:center;white-space:nowrap;border-radius:12px}
   .side-account{font-size:11px;padding:10px 4px 0}
   .drawer-close{display:inline-flex}
   /* 主内容区占满屏宽；顶部留约按钮高度，卡片尽量上提 */
@@ -539,10 +562,8 @@ button{cursor:pointer}
 <div class="drawer-overlay" id="drawerOverlay"></div>
 
 <aside class="sidebar" id="sidebar">
-  <button class="drawer-close" id="drawerClose" title="关闭菜单" aria-label="关闭菜单">×</button>
   <div class="side-head">
-    <span class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2"/><path d="M3 11c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2"/></svg></span>
-    <div><div class="brand">记账工作台</div><div class="side-sub">SEA SALT LEDGER</div></div>
+    <button class="drawer-close" id="drawerClose" title="关闭菜单" aria-label="关闭菜单">×</button>
   </div>
   <button class="side-book" id="bookBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M9 3v16"/></svg> <span id="bookName">日常账本</span> ▾</button>
   <div class="side-nav" id="sideNav"></div>
@@ -791,14 +812,14 @@ function openDrawer(){const s=$('sidebar');if(s)s.classList.add('open');const o=
 function closeDrawer(){const s=$('sidebar');if(s)s.classList.remove('open');const o=$('drawerOverlay');if(o)o.classList.remove('show')}
 
 /* ========== Banner ========== */
-function banner(mod){
+function banner(mod,extra){
   // 九宫格精灵图定位：第 i 个头像在 (i%3, i/3) 格，background-position 为 0%/50%/100%
   const i=mod.ava%9, px=(i%3)*50, py=Math.floor(i/3)*50;
   return `<div class="banner">${emojiLayer()}<div class="ava" id="bannerAva" style="background-image:url(${AVA_SPRITE});background-position:${px}% ${py}%"></div>
-    <div class="txt"><h1>${mod.name}</h1><p>${mod.sub}</p></div></div>`;
+    <div class="txt"><h1>${mod.name}</h1><p>${mod.sub}</p></div>${extra?`<div class="bn-right">${extra}</div>`:''}</div>`;
 }
-function page(mod,body){
-  $('content').innerHTML=banner(mod)+body;
+function page(mod,body,extra){
+  $('content').innerHTML=banner(mod,extra)+body;
   $('bannerAva').onclick=()=>loggedIn()?go('settings'):authDialog('login');
 }
 
@@ -809,10 +830,30 @@ function numField(value,attrs,kind){
   return `<input type="text" inputmode="decimal" autocomplete="off" class="num-inline" value="${v}" ${attrs||''}>`;
 }
 function moneyField(value,attrs,curIn){return `<label class="num-wrap${curIn?' cur-in':''}"><span class="cur">¥</span>${numField(value,attrs,'amt')}</label>`}
-/* 点击才变成输入框的金额文本：默认展示 ¥xxx（纯文本 + 虚线下划线），点击后替换为 ¥ 内置的输入框 */
+/* 点击才变成输入框的金额文本：默认展示 ¥xxx（纯文本 + 虚线下划线），点击后唤起自定义数字键盘 */
 function moneyText(value,attrs){
   const v=(+Number(value||0)).toFixed(2);
   return `<span class="num-edit" ${attrs||''} data-val="${v}">¥${v}</span>`;
+}
+/* 把内联金额/数量输入框统一接入自定义数字键盘：只读展示 + 点击唤起 openNumPad，确定后校验并提交 */
+function bindNumInputs(scope,commit){
+  (scope||document).querySelectorAll('.num-inline').forEach(el=>{
+    if(el.dataset.bound)return;
+    el.dataset.bound='1';el.dataset.original=el.value;
+    el.setAttribute('readonly','readonly');
+    el.setAttribute('inputmode','none');
+    el.style.cursor='pointer';
+    const apply=(raw)=>{
+      const v=parseFloat(String(raw==null?'':raw).replace(/[¥￥,，\s]/g,''));
+      const min=el.dataset.min;
+      if(!isFinite(v)||(min!==undefined&&v<+min)){toast('请输入有效数字');return}
+      const nv=+v.toFixed(2);
+      if(+el.dataset.original===nv)return;
+      el.value=el.dataset.kind==='qty'?String(nv):nv.toFixed(2);
+      commit(el,nv);
+    };
+    el.onclick=e=>{e.preventDefault();openNumPad({title:el.dataset.padTitle||'请输入数字',value:el.value,onPick:apply})};
+  });
 }
 function bindMoneyText(scope,commit){
   (scope||document).querySelectorAll('.num-edit').forEach(el=>{
@@ -830,31 +871,11 @@ function bindMoneyText(scope,commit){
       el.replaceWith(wrap);
       const inp=wrap.querySelector('.num-inline');
       bindNumInputs(wrap,commit);
-      inp.focus();inp.select();
+      inp.click();
     };
   });
 }
 function qtyField(value,attrs){return numField(value,attrs,'qty')}
-function bindNumInputs(scope,commit){
-  (scope||document).querySelectorAll('.num-inline').forEach(el=>{
-    if(el.dataset.bound)return;
-    el.dataset.bound='1';el.dataset.original=el.value;
-    el.addEventListener('focus',()=>{el.select();setTimeout(()=>{if(document.activeElement===el)el.select()},0)});
-    el.addEventListener('keydown',e=>{
-      if(e.key==='Enter'){e.preventDefault();el.blur()}
-      else if(e.key==='Escape'){e.preventDefault();el.dataset.cancel='1';el.blur()}
-    });
-    el.addEventListener('blur',()=>{
-      if(el.dataset.cancel){el.value=el.dataset.original;delete el.dataset.cancel;return}
-      const v=parseFloat(String(el.value||'').replace(/[¥￥,，\s]/g,''));
-      const min=el.dataset.min;
-      if(!isFinite(v)||(min!==undefined&&v<+min)){el.value=el.dataset.original;toast('请输入有效数字');return}
-      const nv=+v.toFixed(2);
-      if(+el.dataset.original===nv){el.value=el.dataset.original;return}
-      commit(el,nv);
-    });
-  });
-}
 const refreshAfterEdit=()=>setTimeout(()=>render(),110);
 function moneyInBook(){const tx=inBook(DB.tx);let inc=0,exp=0;tx.forEach(t=>{if(t.type==='income')inc+=t.amt;else if(t.type==='expense')exp+=t.amt});return {inc,exp}}
 function acctCurrent(a){
@@ -1146,8 +1167,8 @@ function rangeDialog(key){
 /* ========== 模块 ========== */
 function rOverview(){
   const {inc,exp}=moneyInBook(),net=netAsset(),h=holdingVals();
-  page(MODULES[0],`<div class="card"><h3>当前账本</h3><div class="hint">${DB.books.find(b=>b.id===bid()).emoji} ${DB.books.find(b=>b.id===bid()).name}${DB.books.length>1?'，切换账本后数据完全不同。':'（可在「设置」中新建账本）'}</div></div>
-  <div class="stat ov-asset"><div class="k">总资产（净资产）</div><div class="v p">${money(net)}</div></div>
+  const curBook=DB.books.find(b=>b.id===bid());
+  page(MODULES[0],`<div class="stat ov-asset"><div class="k">总资产（净资产）</div><div class="v p">${money(net)}</div></div>
   <div class="ov-trio">
     <div class="stat"><div class="k">累计收入</div><div class="v g">${money(inc)}</div></div>
     <div class="stat"><div class="k">累计支出</div><div class="v r">${money(exp)}</div></div>
@@ -1174,7 +1195,9 @@ function rOverview(){
       out+=cardHTML(p.name,p.baseAmt||0,p.baseQty||0,+(+(p.baseAmt||0)+f.amt).toFixed(2),h.productProfits[i]||0,f.buy||0,p.auto);
     });
     return out?`<div class="ov-cards">${out}</div>`:'<div class="hint">暂无持仓</div>';
-  })()}</div>`+aiSectionHTML());
+  })()}</div>`+aiSectionHTML(),`${curBook.emoji||'📖'} ${escHtml(curBook.name)}`);
+  const bnRight=$('content').querySelector('.bn-right');
+  if(bnRight)bnRight.onclick=bookDialog;
   bindAISection();
 }
 
@@ -1596,7 +1619,7 @@ function rReport(){
   const monthBar=`<div class="card" style="margin-bottom:0;padding:12px 16px">
     <div style="display:flex;align-items:center;justify-content:center;gap:18px">
       <button class="mini-btn sec" id="repPrev">‹ 上个月</button>
-      <span class="mon-pick"><b>${ymTxt} ▾</b><input type="month" id="monthPicker" value="${ym}" aria-label="选择月份"></span>
+      <span class="mon-pick" id="monthPick"><b>${ymTxt} ▾</b></span>
       <button class="mini-btn sec" id="repNext">下个月 ›</button>
     </div>
     <div style="margin-top:9px;padding-top:8px;border-top:1px dashed rgba(140,160,179,.35);text-align:center;font-size:12px;color:#8CA0B3;line-height:1.5">以下仅统计 <b style="color:#8CA0B3">${ymTxt}</b> 的收支</div>
@@ -1609,10 +1632,10 @@ function rReport(){
   </div><div class="hint" style="margin-top:10px;font-size:13px">储蓄率 = 结余 ÷ 收入。${inc<=0?'当前无收入，储蓄率显示 0%。':''}</div></div>`);
   $('repPrev').onclick=()=>{reportCur=new Date(y,m-2,1);rReport()};
   $('repNext').onclick=()=>{reportCur=new Date(y,m,1);rReport()};
-  $('monthPicker').onchange=e=>{
-    const mm=/^(\d{4})-(\d{2})$/.exec(String(e.target.value||''));
+  $('monthPick').onclick=()=>openMonthSheet({title:'选择统计月份',value:ym,onPick:v=>{
+    const mm=/^(\d{4})-(\d{2})$/.exec(v);
     if(mm){reportCur=new Date(+mm[1],+mm[2]-1,1);rReport()}
-  };
+  }});
 }
 function budBag(){
   let bag=inBook(DB.budgets)[0];
@@ -1653,9 +1676,8 @@ function rBudget(){
   const monthBar=`<div class="card" style="margin-bottom:8px;padding:12px 16px">
     <div style="display:flex;align-items:center;justify-content:center;gap:18px">
       <button class="mini-btn sec" id="budPrev">‹ 上个月</button>
-      <span class="mon-pick">
+      <span class="mon-pick" id="monthPick">
         <b>${ymTxt} ▾</b>
-        <input type="month" id="monthPicker" value="${ym}" aria-label="选择月份">
       </span>
       <button class="mini-btn sec" id="budNext">下个月 ›</button>
     </div>
@@ -1664,11 +1686,10 @@ function rBudget(){
   page(MODULES[4],monthBar+(keys.length?rows:emptyCard)+`<button class="btn add" id="newBudget">＋ 新增</button>`);
   $('budPrev').onclick=()=>{budgetCur=new Date(y,m-2,1);render()};
   $('budNext').onclick=()=>{budgetCur=new Date(y,m,1);render()};
-  $('monthPicker').onchange=e=>{
-    const v=String(e.target.value||'');
+  $('monthPick').onclick=()=>openMonthSheet({title:'选择预算月份',value:ym,onPick:v=>{
     const mm=/^(\d{4})-(\d{2})$/.exec(v);
     if(mm){budgetCur=new Date(+mm[1],+mm[2]-1,1);render()}
-  };
+  }});
   const cp=$('copyPrevBud');
   if(cp)cp.onclick=()=>{
     bag.months[ym]=Object.assign({},prevVals);save();render();
@@ -2012,7 +2033,7 @@ function rGoal(){
   const rows=gs.map(g=>{const saved=goalSaved(g),pct=Math.min(100,saved/g.target*100);
     return `<div class="card" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px"><div class="ico">${g.e||'🎯'}</div><b class="inline-name" data-rengoal="${g.id}" style="flex:1;font-size:13px" title="点击修改名称">${g.name}</b><span class="muted">${pct.toFixed(0)}%</span></div>
     <div class="prog"><i style="width:${pct}%"></i></div><div class="hint" style="margin:6px 0">已存 ${money(saved)} / 目标 ${money(g.target)}，还差 ${money(Math.max(0,g.target-saved))}</div>
-    <div style="display:flex;align-items:center;gap:7px;margin-bottom:10px"><span class="muted" style="font-size:11px">目标金额（点击修改）</span>${moneyField(g.target,`data-goaltarget="${g.id}" data-min="0.01" title="点击修改目标金额（回车保存）"`)}</div>
+    <div style="display:flex;align-items:center;gap:7px;margin-bottom:10px"><span class="muted" style="font-size:11px">目标金额</span><span class="goal-money">${moneyField(g.target,`data-goaltarget="${g.id}" data-min="0.01" data-padTitle="目标金额" title="点击修改目标金额"`)}</span></div>
     <div class="btn-row"><button class="mini-btn add" data-dep="${g.id}">＋ 存入</button><button class="del-ico" data-delg="${g.id}" title="删除该目标">${ICO_DEL}</button></div></div>`}).join('')||'<div class="card empty">暂无攒钱目标</div>';
   page(MODULES[8],rows+`<button class="btn add" id="newGoal" style="margin-top:6px">＋ 新建攒钱目标</button>`);
   $('newGoal').onclick=addGoalDialog;
@@ -2068,13 +2089,13 @@ function rCalendar(){
   }
   const ym=`${y}-${String(m+1).padStart(2,'0')}`;
   page(MODULES[9],`<div class="card"><div class="cal-head"><button id="calPrev">‹</button>
-    <span class="mon-pick"><b>${y}年${String(m+1).padStart(2,'0')}月 ▾</b><input type="month" id="monthPicker" value="${ym}" aria-label="选择月份"></span>
+    <span class="mon-pick" id="monthPick"><b>${y}年${String(m+1).padStart(2,'0')}月 ▾</b></span>
     <button id="calNext">›</button></div><div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-w">${w}</div>`).join('')}${cells}</div></div><div class="card" id="dayDetail"><div class="hint">点击日期查看当天流水</div></div>`);
   $('calPrev').onclick=()=>{calCur=new Date(y,m-1,1);rCalendar()};$('calNext').onclick=()=>{calCur=new Date(y,m+1,1);rCalendar()};
-  $('monthPicker').onchange=e=>{
-    const mm=/^(\d{4})-(\d{2})$/.exec(String(e.target.value||''));
+  $('monthPick').onclick=()=>openMonthSheet({title:'选择月份',value:ym,onPick:v=>{
+    const mm=/^(\d{4})-(\d{2})$/.exec(v);
     if(mm){calCur=new Date(+mm[1],+mm[2]-1,1);rCalendar()}
-  };
+  }});
   $('content').querySelectorAll('.cal-d[data-d]').forEach(el=>el.onclick=()=>{
     $('content').querySelectorAll('.cal-d').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');
     const list=tx.filter(t=>t.date===el.dataset.d);
@@ -2727,15 +2748,89 @@ function openDateSheet(cfg){
     for(let i=1;i<=days();i++)dts.push(i);
     const col=(arr,cur,fmt)=>`<div class="ui-date-col">${arr.map(v=>`<button type="button" class="ui-date-cell ${v===cur?'on':''}" data-v="${v}">${fmt(v)}</button>`).join('')}</div>`;
     openUiSheet(`<h3>${escHtml(cfg.title||'选择日期')}</h3>
-      <div class="ui-date-cols">${col(years,y,v=>v+'年')}${col(months,m,v=>pad(v)+'月')}${col(dts,d,v=>pad(v)+'日')}</div>
-      <button type="button" class="btn add" id="uiDateOk" style="margin-top:2px">确定</button>
-      <button type="button" class="ui-cancel" id="uiCancel">取消</button>`);
-    const cols=$('uiSheet').querySelectorAll('.ui-date-col');
-    cols.forEach(c=>{const on=c.querySelector('.on');if(on)setTimeout(()=>{c.scrollTop=on.offsetTop-c.clientHeight/2+on.clientHeight/2},40)});
+      <div class="ui-wheel">
+        <div class="ui-wheel-band"></div>
+        <div class="ui-date-cols">${col(years,y,v=>v+'年')}${col(months,m,v=>pad(v)+'月')}${col(dts,d,v=>pad(v)+'日')}</div>
+        <div class="ui-wheel-mask top"></div><div class="ui-wheel-mask bot"></div>
+      </div>
+      <div class="ui-act-row"><button type="button" class="ui-act cancel" id="uiCancel">取消</button><button type="button" class="ui-act ok" id="uiDateOk">确定</button></div>`);
+    const cols=[...$('uiSheet').querySelectorAll('.ui-date-col')];
+    /* 选中项对齐容器正中间第 3 行：padding-top 88px + scroll-snap 使 on 项滚到中点 */
+    const center=c=>{const on=c.querySelector('.on');if(on)c.scrollTop=on.offsetTop-c.clientHeight/2+on.clientHeight/2};
+    cols.forEach(center);
+    /* 点击行：更新值并重渲染，使该项落到第 3 行 */
     cols.forEach((c,idx)=>c.querySelectorAll('.ui-date-cell').forEach(cell=>cell.onclick=()=>{
       const v=+cell.dataset.v;if(idx===0)y=v;else if(idx===1)m=v;else d=v;render();
     }));
+    /* 惯性滚动停止后，按落在中点的行同步选中值 */
+    cols.forEach((c,idx)=>{
+      let t;
+      c.onscroll=()=>{
+        clearTimeout(t);
+        t=setTimeout(()=>{
+          const mid=c.scrollTop+c.clientHeight/2;
+          let best=null,bd=1e9;
+          c.querySelectorAll('.ui-date-cell').forEach(cell=>{
+            const diff=Math.abs(cell.offsetTop+cell.offsetHeight/2-mid);
+            if(diff<bd){bd=diff;best=cell}
+          });
+          if(!best)return;
+          const v=+best.dataset.v;
+          const changed=idx===0?v!==y:idx===1?v!==m:v!==d;
+          if(!changed)return;
+          if(idx===0)y=v;else if(idx===1)m=v;else d=v;
+          render();
+        },180);
+      };
+    });
     $('uiDateOk').onclick=()=>{closeUiSheet();cfg.onPick(`${y}-${pad(m)}-${pad(d)}`)};
+    $('uiCancel').onclick=closeUiSheet;
+  };
+  render();
+}
+/* 年月滚轮：复用日期滚轮样式，仅年/月两列，选中写回 YYYY-MM */
+function openMonthSheet(cfg){
+  const init=String(cfg.value||dstr(new Date()).slice(0,7));
+  const mm=/^(\d{4})-(\d{2})$/.exec(init),now=new Date();
+  let y=mm?+mm[1]:now.getFullYear(),m=mm?+mm[2]:(now.getMonth()+1);
+  const pad=n=>String(n).padStart(2,'0');
+  const render=()=>{
+    const years=[],months=[];
+    for(let i=y-6;i<=y+2;i++)years.push(i);
+    for(let i=1;i<=12;i++)months.push(i);
+    const col=(arr,cur,fmt)=>`<div class="ui-date-col">${arr.map(v=>`<button type="button" class="ui-date-cell ${v===cur?'on':''}" data-v="${v}">${fmt(v)}</button>`).join('')}</div>`;
+    openUiSheet(`<h3>${escHtml(cfg.title||'选择月份')}</h3>
+      <div class="ui-wheel">
+        <div class="ui-wheel-band"></div>
+        <div class="ui-date-cols month-cols">${col(years,y,v=>v+'年')}${col(months,m,v=>pad(v)+'月')}</div>
+        <div class="ui-wheel-mask top"></div><div class="ui-wheel-mask bot"></div>
+      </div>
+      <div class="ui-act-row"><button type="button" class="ui-act cancel" id="uiCancel">取消</button><button type="button" class="ui-act ok" id="uiDateOk">确定</button></div>`);
+    const cols=[...$('uiSheet').querySelectorAll('.ui-date-col')];
+    const center=c=>{const on=c.querySelector('.on');if(on)c.scrollTop=on.offsetTop-c.clientHeight/2+on.clientHeight/2};
+    cols.forEach(center);
+    cols.forEach((c,idx)=>c.querySelectorAll('.ui-date-cell').forEach(cell=>cell.onclick=()=>{
+      const v=+cell.dataset.v;if(idx===0)y=v;else m=v;render();
+    }));
+    cols.forEach((c,idx)=>{
+      let t;
+      c.onscroll=()=>{
+        clearTimeout(t);
+        t=setTimeout(()=>{
+          const mid=c.scrollTop+c.clientHeight/2;
+          let best=null,bd=1e9;
+          c.querySelectorAll('.ui-date-cell').forEach(cell=>{
+            const diff=Math.abs(cell.offsetTop+cell.offsetHeight/2-mid);
+            if(diff<bd){bd=diff;best=cell}
+          });
+          if(!best)return;
+          const v=+best.dataset.v;
+          if(idx===0){if(v===y)return;y=v}else{if(v===m)return;m=v}
+          render();
+        },180);
+      };
+    });
+    $('uiDateOk').onclick=()=>{closeUiSheet();cfg.onPick(`${y}-${pad(m)}`)};
     $('uiCancel').onclick=closeUiSheet;
   };
   render();
@@ -2750,8 +2845,7 @@ function openNumPad(cfg){
       <div class="ui-num-label">金额（元）</div>
       <div class="ui-num-val">${val||'<span style="color:#B9C7D6">0</span>'}</div>
       <div class="ui-num-grid">${keys.map(k=>`<button type="button" class="ui-num-key ${k==='.'||k==='⌫'?'fn':''}" data-k="${k}">${k}</button>`).join('')}</div>
-      <button type="button" class="btn add" id="npOk" style="margin-top:2px">完成</button>
-      <button type="button" class="ui-cancel" id="uiCancel">取消</button>`);
+      <div class="ui-act-row"><button type="button" class="ui-act cancel" id="uiCancel">取消</button><button type="button" class="ui-act ok" id="npOk">完成</button></div>`);
     $('uiSheet').querySelectorAll('.ui-num-key').forEach(b=>b.onclick=()=>{
       const k=b.dataset.k;
       if(fresh&&k!=='⌫'){val='';fresh=false}
@@ -2764,6 +2858,13 @@ function openNumPad(cfg){
     $('uiCancel').onclick=closeUiSheet;
   };
   render();
+}
+/* 金额输入框宽度随内容自适应，使「¥数字」整体真正居中（数字为等宽字形，ch 贴合） */
+function fitTxAmt(inp){
+  if(!inp||!inp.classList||!inp.classList.contains('tx-amt'))return;
+  const v=String(inp.value||'');
+  const len=Math.max(v.length, inp.placeholder?inp.placeholder.length:0, 1);
+  inp.style.width=(len+0.4)+'ch';
 }
 /* 批量把容器内的原生 select / date / number 转为自定义控件（隐藏原元素作数据载体） */
 function refreshUiTriggers(root){
@@ -2801,7 +2902,7 @@ function bindNativeControls(root){
   root.querySelectorAll('input[type=number]').forEach(inp=>{
     if(inp.dataset.ui)return;inp.dataset.ui='1';
     inp.setAttribute('type','text');inp.setAttribute('readonly','readonly');inp.setAttribute('inputmode','none');inp.style.cursor='pointer';
-    inp.onclick=e=>{e.preventDefault();openNumPad({title:labelText(inp)||'请输入金额',value:inp.value,onPick:v=>{inp.value=v;inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}})};
+    inp.onclick=e=>{e.preventDefault();openNumPad({title:labelText(inp)||'请输入金额',value:inp.value,onPick:v=>{inp.value=v;fitTxAmt(inp);inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}})};
   });
 }
 function bindAccBlock(prefix,getAccId){
@@ -2852,7 +2953,6 @@ $('fab').onclick=()=>{
     <div class="tx-tabs" id="adTabs">${TYPE_TABS.map(([v,l])=>`<button type="button" class="tx-tab ${v==='expense'?'on':''}" data-t="${v}">${l}</button>`).join('')}</div>
     <input type="hidden" id="adType" value="expense">
     <div class="tx-amt-wrap"><span class="tx-yen">¥</span><input id="adAmt" class="tx-amt" type="number" step="0.01" inputmode="decimal" placeholder="0.00"></div>
-    <div class="tx-amt-tip">金额（元）</div>
     <div class="tx-sec" id="adCatSec"><span>分类</span><span id="adCatName">${firstCat}</span></div>
     <div class="tx-cat-grid" id="adCatGrid">${txCatGridHTML('expense',firstCat)}</div>
     <select id="adCat" style="display:none">${catsOf('expense').map(c=>`<option>${c}</option>`).join('')}</select>
@@ -2921,7 +3021,7 @@ $('fab').onclick=()=>{
     const old=el.onchange;
     el.onchange=e=>{if(old)old.call(el,e);updateAccTxt($('adType').value)};
   });
-  setTimeout(()=>{const el=$('adAmt');if(el)el.focus()},120);
+  setTimeout(()=>{const el=$('adAmt');if(el){fitTxAmt(el);el.focus()}},120);
   $('adOk').onclick=()=>{
     const amt=parseFloat($('adAmt').value);if(!amt||amt<=0){toast('请输入有效金额');return}
     const type=$('adType').value,cat=$('adCat').value;
