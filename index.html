@@ -531,8 +531,8 @@ button{cursor:pointer}
 
 /* ===== 手机端：抽屉式汉堡菜单（侧栏默认移出屏幕左侧，.open 滑入） ===== */
 @media(max-width:768px){
-  /* 侧边栏：默认藏于屏幕左侧之外，加 .open 平滑滑入；宽度用 65vw 自适应并限制在 220~240px，右侧露出主页面 */
-  .sidebar{left:-100%;width:65vw;min-width:220px;max-width:240px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
+  /* 侧边栏：默认藏于屏幕左侧之外，加 .open 平滑滑入；宽度 120px，右侧露出主页面 */
+  .sidebar{left:-100%;width:120px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
     transition:left .28s cubic-bezier(.22,1,.36,1)}
   .sidebar.open{left:0}
   /* 抽屉态：隐藏品牌文字，仅保留 logo */
