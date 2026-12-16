@@ -667,24 +667,16 @@ const AI_KEY='lg_ai_cfg_v1';
 const AI_MODEL_ID='Qwen/Qwen3-8B';
 const AI_MODEL_NAME='Qwen3-8B';
 const AI_MODEL_VENDOR='硅基流动';
-const AI_CFG={sfKey:'',model:AI_MODEL_ID,proxy:''};
-try{const a=JSON.parse(localStorage.getItem(AI_KEY));if(a){AI_CFG.sfKey=a.sfKey||'';if(a.model)AI_CFG.model=a.model;if(a.proxy)AI_CFG.proxy=a.proxy}}catch(e){}
+const AI_CFG={sfKey:'',model:AI_MODEL_ID};
+try{const a=JSON.parse(localStorage.getItem(AI_KEY));if(a){if(a.sfKey)AI_CFG.sfKey=a.sfKey;if(a.model)AI_CFG.model=a.model}}catch(e){}
 /* 仅保留 Qwen3-8B：历史上存过的智谱模型 ID（glm-4.7-flash / glm-4-flash / glm-4-flashx）统一迁移过来 */
 if(!/^Qwen\//i.test(AI_CFG.model||''))AI_CFG.model=AI_MODEL_ID;
 const saveAICfg=()=>localStorage.setItem(AI_KEY,JSON.stringify(AI_CFG));
-/* 代理只作为可选通道（硅基流动允许跨域，通常用不到；填了才走） */
-const AI_PROXY_BUILTIN='https://lucky-river-e2f5lg-ai-proxy.2621477970.workers.dev';
-const aiProxyUrl=()=>AI_CFG.proxy||AI_PROXY_BUILTIN;
-const aiReady=()=>!!(aiProxyUrl()||AI_CFG.sfKey);
-let aiProxyDead=false; // 本会话内代理连不上后不再重试，避免每次提问都等超时
+/* 只用硅基流动直连：浏览器可直接跨域调用（allow-origin:*），不再经过任何云端代理 */
+const aiReady=()=>!!AI_CFG.sfKey;
 /* 当前生效的调用方式（仅用于界面显示） */
-const aiModeText=()=>{
-  if(AI_CFG.sfKey)return '硅基流动直连';
-  if(aiProxyUrl()&&!aiProxyDead)return '云端代理';
-  if(aiProxyDead)return '代理不可达';
-  return '';
-};
-const aiUsable=()=>aiReady()&&aiModeText()!=='代理不可达';
+const aiModeText=()=>AI_CFG.sfKey?'硅基流动直连':'';
+const aiUsable=()=>aiReady();
 /* 本地数据带最后修改时间，用于和云端比对，避免旧数据覆盖新数据 */
 function localDirty(){return !CLOUD.lastSyncAt||!!(DB._localUpdated&&DB._localUpdated>CLOUD.lastSyncAt)}
 function save(){DB._localUpdated=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(DB));if(CLOUD.auto&&CLOUD.token&&CLOUD.url&&CLOUD.key){clearTimeout(save._t);save._t=setTimeout(()=>cloudPush(true),1500)}}
@@ -2157,9 +2149,9 @@ function aiAnswerLocal(q){
   if(/资产|净资产|理财|持仓/.test(q)){const h=holdingVals();return `净资产 ${money(netAsset())}；贵金属当前持仓金额 ${money(h.gold)}（初始 ${money(h.baseGold)} + 明细净额，手动数量 ${h.base.goldQty}），理财当前持仓金额 ${money(h.fund)}（初始 ${money(h.baseFund)} + 明细净额）。当前持仓金额 = 初始持仓金额 + 购买 − 赎回。`}
   return '我可以帮你分析储蓄率、支出结构、预算超支、攒钱目标和资产持仓。试试点上面的快捷问题，或换一种说法～';
 }
-/* ===== 调用层：硅基流动直连（首选）/ 可选代理 ===== */
+/* ===== 调用层：硅基流动直连（唯一通道，无代理） ===== */
 const SF_URL='https://api.siliconflow.cn/v1/chat/completions';
-/* 统一请求：带超时、把网络层错误翻译成人话 */
+/* 统一请求：带超时、把网络层错误翻译成人话并带上错误类型 */
 async function httpJSON(url,opts,ms){
   const ctl=typeof AbortController!=='undefined'?new AbortController():null;
   const timer=ctl?setTimeout(()=>ctl.abort(),ms||15000):null;
@@ -2173,10 +2165,23 @@ async function httpJSON(url,opts,ms){
     }
     return j;
   }catch(e){
-    if(e&&e.name==='AbortError'){const x=new Error('请求超时');x.network=true;throw x}
-    if(e instanceof TypeError){const x=new Error('网络请求失败（地址不通或被拦截）');x.network=true;throw x}
+    if(e&&e.name==='AbortError'){const x=new Error('请求超时');x.code='timeout';x.network=true;throw x}
+    if(e instanceof TypeError){const x=new Error('网络请求失败（地址不通或被拦截）');x.code='network';x.network=true;throw x}
     throw e;
   }finally{if(timer)clearTimeout(timer)}
+}
+/* 把直连硅基流动的失败原因翻译成明确提示（超时 / Key 无效 / 限流 / 其他） */
+function sfErrText(e){
+  if(!e)return '未知错误';
+  if(e.code==='timeout')return '直连超时：硅基流动 45 秒内没有响应，请检查网络后重试';
+  if(e.code==='network')return '直连失败：无法连接 api.siliconflow.cn，请检查手机网络后重试';
+  if(e.status===401)return 'Key 无效或已失效（401），请到设置里重新填写硅基流动 API Key';
+  if(e.status===402)return '账户余额不足（402），请检查硅基流动账户余额';
+  if(e.status===403)return 'Key 无权调用该模型（403），请确认 Key 的权限';
+  if(e.status===429)return '请求过于频繁或额度受限（429），请稍后再试';
+  if(e.status>=500)return '硅基流动服务暂时异常（HTTP '+e.status+'），请稍后再试';
+  if(e.message==='空响应')return '硅基流动返回了空回答，请重试';
+  return '硅基流动返回错误'+(e.status?'（HTTP '+e.status+'）':'')+'：'+e.message;
 }
 function pickText(j){
   const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;
@@ -2188,34 +2193,23 @@ function pickText(j){
 async function callDirectSF(messages,model){
   if(!AI_CFG.sfKey)throw new Error('未配置硅基流动 API Key');
   const body={model,messages,temperature:0.7,max_tokens:1024,stream:false,enable_thinking:false}; // 关闭思考模式，响应更快
-  const j=await httpJSON(SF_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.sfKey},body:JSON.stringify(body)},45000);
-  return pickText(j);
+  try{
+    const j=await httpJSON(SF_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.sfKey},body:JSON.stringify(body)},45000);
+    return pickText(j);
+  }catch(e){const x=new Error(sfErrText(e));x.status=e&&e.status;x.code=e&&e.code;throw x}
 }
-/* 备用代理（Key 存在服务端；通常用不到，填了代理且直连不可用时才走） */
-async function callProxy(messages,model){
-  const j=await httpJSON(aiProxyUrl(),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({model,messages,temperature:0.7,max_tokens:1024,stream:false})},8000);
-  return pickText(j);
-}
-/* 路由：本机填了硅基流动 Key 就直连（首选）；没填或直连失败再试代理；都不行抛错由上层降级本地规则 */
+/* 唯一路由：只直连硅基流动；没填 Key 立即报错，不请求任何代理、不等待超时 */
 async function callAI(messages,modelOverride){
+  if(!AI_CFG.sfKey)throw new Error('未配置硅基流动 API Key');
   const model=modelOverride||AI_CFG.model||AI_MODEL_ID;
-  let firstErr=null;
-  if(AI_CFG.sfKey){
-    try{return await callDirectSF(messages,model)}catch(e){firstErr=e}
-  }
-  if(aiProxyUrl()&&!aiProxyDead){
-    try{return await callProxy(messages,model)}
-    catch(e){firstErr=firstErr||e;if(e&&e.network)aiProxyDead=true}
-  }
-  throw firstErr||new Error('未配置硅基流动 API Key');
+  return await callDirectSF(messages,model);
 }
 const AI_SYS='你是「记账工作台」App 里的 AI 财富顾问。请用简体中文、亲切简洁地回答用户关于个人财务的问题，基于提供的账本数据给出具体分析和可执行建议。回答控制在 120 字以内，不要使用 markdown 标题，不要编造数据。';
 const aiModelName=()=>AI_MODEL_NAME;
 const aiModelFull=()=>AI_MODEL_NAME+'（'+AI_MODEL_VENDOR+'）';
 /* 问答：调用模型，失败降级本地规则 */
 async function aiAnswer(q){
-  if(!aiReady())return aiAnswerLocal(q);
+  if(!AI_CFG.sfKey)return aiAnswerLocal(q)+'\n\n（未配置硅基流动 API Key，已用本地规则回答。请到「设置 → AI 财富顾问」填写 Key）';
   const msgs=[{role:'system',content:AI_SYS+'\n\n【当前账本数据】\n'+aiContext()},{role:'user',content:q}];
   try{return await callAI(msgs)}
   catch(e){return aiAnswerLocal(q)+`\n\n（AI 服务暂不可用：${e.message}，已用本地规则回答）`}
@@ -2290,7 +2284,7 @@ function rSettings(){
   page(MODULES[11],`
   <div class="card"><h3>我的账本</h3>${books}<button class="btn add" id="newBook">＋ 新建账本</button></div>
   <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div><div class="soft-tip">登录状态会自动续期，若过期请重新登录。</div></div>
-  <div class="card"><h3 class="fold-title" id="foldAI">AI 财富顾问 <span class="arrow">▸ 点击展开</span></h3><div class="hint">模型：${aiModelFull()}　状态：${aiUsable()?'<span style="color:var(--green)">已启用 ✅（'+aiModeText()+'）</span>':'<span style="color:var(--muted)">未配置可用通道（使用本地规则）</span>'}</div></div>
+  <div class="card"><h3 class="fold-title" id="foldAI">AI 财富顾问 <span class="arrow">▸ 点击展开</span></h3><div class="hint">模型：${aiModelFull()}　状态：${aiReady()?'<span style="color:var(--green)">已启用 ✅（'+aiModeText()+'）</span>':'<span style="color:var(--muted)">未配置 API Key（使用本地规则）</span>'}</div></div>
   <div class="card"><h3 class="fold-title" id="foldSql">开发者选项 / 首次使用配置 <span class="arrow">▼</span></h3></div>
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn" id="billImpBtn" style="width:100%">导入账单并识别</button>
@@ -2330,35 +2324,32 @@ function cloudSheet(){
 }
 function aiCfgSheet(){
   const on=aiReady(), clearLabel='清除配置';
-  const statusTxt=aiUsable()?'<span style="color:var(--green)">已启用 ✅</span>（当前通道：'+escHtml(aiModeText()||'—')+'）':'<span style="color:var(--muted)">未配置可用通道（使用本地规则）</span>';
+  const statusTxt=aiReady()?'<span style="color:var(--green)">已启用 ✅</span>（硅基流动直连）':'<span style="color:var(--muted)">未配置 API Key（使用本地规则）</span>';
   openSheet(`<h3>AI 财富顾问配置</h3>
     <div class="hint" style="margin-bottom:10px">模型：<b>Qwen3-8B</b>（硅基流动）。它允许浏览器直接调用，<b>国内网络可用</b>，只需填入你自己的硅基流动 API Key。<br>当前状态：${statusTxt}</div>
-    <div class="field"><label>硅基流动 API Key</label><input id="aiSfKey" type="password" placeholder="sk- 开头，cloud.siliconflow.cn 免费获取" value="${escHtml(AI_CFG.sfKey)}"></div>
-    <div class="hint" style="margin:-2px 0 10px">Key 只保存在本机浏览器，不会上传或同步到任何地方。</div>
-    <div class="field"><label>自定义代理地址（可选，一般不用填）</label><input id="aiProxy" placeholder="https://xxx.vercel.app/api/chat" value="${escHtml(AI_CFG.proxy)}"></div>
-    <div class="hint" style="margin:-2px 0 10px">已有的云端代理（Cloudflare / Vercel）仍可用作备用通道：当本机没填 Key 或直连失败时，会尝试经代理转发。</div>
+    <div class="field"><label>硅基流动 API Key</label><input id="aiSfKey" type="password" placeholder="pk- 开头（旧版为 sk-），cloud.siliconflow.cn 免费获取" value="${escHtml(AI_CFG.sfKey)}"></div>
+    <div class="hint" style="margin:-2px 0 10px">Key 只保存在本机浏览器，不会上传或同步到任何地方；不填 Key 时使用本地规则回答。</div>
     <div class="btn-row" style="margin-top:6px"><button class="btn add" id="aiSave">保存并启用</button>${on?'<button class="btn sec" id="aiClear">'+clearLabel+'</button>':''}</div>
     <button class="btn sec" id="aiTest" style="width:100%;margin-top:8px">${ICO_SEARCH} 测试连接</button>
-    <div class="hint" style="margin-top:8px">优先级：硅基流动直连（填了 Key）→ 备选代理 → 本地规则。任一环节失败都会自动退回，功能不会中断。</div>
+    <div class="hint" style="margin-top:8px">仅直连硅基流动，不经过任何代理；调用失败时自动退回本地规则，功能不会中断。</div>
     <button class="close" onclick="closeSheet()">✕</button>`);
   $('aiSave').onclick=()=>{
-    const px=$('aiProxy').value.trim(), sf=$('aiSfKey').value.trim();
-    if(px&&!/^https:\/\//.test(px)){toast('代理地址需以 https:// 开头');return}
-    if(!px&&!sf){toast('请填写硅基流动 API Key');return}
-    AI_CFG.sfKey=sf;AI_CFG.proxy=px;aiProxyDead=false;
+    const sf=$('aiSfKey').value.trim();
+    if(!sf){toast('请填写硅基流动 API Key');return}
+    AI_CFG.sfKey=sf;
     aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();
-    toast('AI 财富顾问已启用（'+aiModelFull()+' · '+(aiModeText()||'本地规则')+'）');
+    toast('AI 财富顾问已启用（'+aiModelFull()+' · '+aiModeText()+'）');
   };
-  if($('aiClear'))$('aiClear').onclick=()=>{AI_CFG.sfKey='';AI_CFG.proxy='';aiProxyDead=false;aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();toast('已清除配置，恢复本地规则')};
+  if($('aiClear'))$('aiClear').onclick=()=>{AI_CFG.sfKey='';aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();toast('已清除配置，恢复本地规则')};
   $('aiTest').onclick=async()=>{
-    const px=$('aiProxy').value.trim(), sf=$('aiSfKey').value.trim();
-    if(!px&&!sf){toast('请先填写硅基流动 API Key');return}
+    const sf=$('aiSfKey').value.trim();
+    if(!sf){toast('请先填写硅基流动 API Key');return}
     toast('测试中…');
-    const old={sfKey:AI_CFG.sfKey,proxy:AI_CFG.proxy,dead:aiProxyDead};
-    AI_CFG.sfKey=sf;AI_CFG.proxy=px;aiProxyDead=false;
+    const old=AI_CFG.sfKey;
+    AI_CFG.sfKey=sf;
     try{const r=await callAI([{role:'user',content:'请只回复两个字：正常'}]);toast('✅ 连接成功：'+r.slice(0,30))}
     catch(e){toast('❌ 连接失败：'+(e.message||'请检查 Key'))}
-    finally{AI_CFG.sfKey=old.sfKey;AI_CFG.proxy=old.proxy;aiProxyDead=old.dead}
+    finally{AI_CFG.sfKey=old}
   };
 }
 function sqlSheet(){
