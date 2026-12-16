@@ -2367,11 +2367,11 @@ function aiCfgSheet(){
   const on=aiReady(), hasBuiltin=!!AI_PROXY_BUILTIN, clearLabel=hasBuiltin?'恢复默认':'清除配置';
   const statusTxt=aiUsable()?'<span style="color:var(--green)">已启用 ✅</span>（当前通道：'+escHtml(aiModeText()||'—')+'）':'<span style="color:var(--muted)">未配置可用通道（使用本地规则）</span>';
   openSheet(`<h3>AI 财富顾问配置</h3>
-    <div class="hint" style="margin-bottom:10px">两种模型来源：<b>Qwen3-8B</b>（硅基流动）允许浏览器直连，<b>国内网络可用</b>；<b>GLM-4.7-Flash</b>（智谱）不允许跨域，只能经云端代理转发，而 workers.dev 在国内常被拦截。<br>当前状态：${statusTxt}</div>
+    <div class="hint" style="margin-bottom:10px">两种模型来源：<b>Qwen3-8B</b>（硅基流动）允许浏览器直连，<b>国内网络可用</b>；<b>GLM-4.7-Flash</b>（智谱）不允许跨域，只能经代理转发（可部署在 Vercel / Cloudflare，地址填在下方）。<br>当前状态：${statusTxt}</div>
     <div class="field"><label>硅基流动 API Key（推荐 · 国内直连）</label><input id="aiSfKey" type="password" placeholder="sk- 开头，cloud.siliconflow.cn 免费获取" value="${escHtml(AI_CFG.sfKey)}"></div>
     <div class="hint" style="margin:-2px 0 10px">填了它并选择 Qwen3-8B，请求直接从浏览器发到硅基流动，不经过 workers.dev，手机上也能用。</div>
     <div class="field"><label>智谱 API Key（可选，需自建代理或可访问代理时生效）</label><input id="aiKey" type="password" placeholder="形如 xxxxx.xxxxx" value="${escHtml(AI_CFG.apiKey)}"></div>
-    <div class="field"><label>自定义代理地址（可选）</label><input id="aiProxy" placeholder="https://xxxx.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
+    <div class="field"><label>自定义代理地址（可选）</label><input id="aiProxy" placeholder="https://xxx.vercel.app/api/chat 或 https://xxx.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
     <div class="hint" style="margin:-2px 0 10px">模型选择在首页「AI 财富顾问 · 问问顾问」标题右侧（当前：${escHtml(aiModelLabel())}）。</div>
     <div class="btn-row" style="margin-top:6px"><button class="btn add" id="aiSave">保存并启用</button>${on?'<button class="btn sec" id="aiClear">'+clearLabel+'</button>':''}</div>
     <button class="btn sec" id="aiTest" style="width:100%;margin-top:8px">${ICO_SEARCH} 测试连接</button>
