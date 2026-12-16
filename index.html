@@ -118,11 +118,6 @@ button{cursor:pointer}
 .row .amt-bal{font-size:11px;color:#94A3B8;font-weight:500;white-space:nowrap;line-height:1.3}
 .amt.in{color:var(--green)} .amt.out{color:var(--red)} .amt.transfer{color:var(--muted);font-size:13px}
 .filters{display:flex;gap:7px;margin-bottom:10px;flex-wrap:wrap}
-/* AI 模型选择器（模块标题右侧小胶囊） */
-.ai-model-pick{margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:9px;
-  background:#EAF3FD;color:var(--pri-deep);font-size:10.5px;font-weight:700;white-space:nowrap;line-height:1.4}
-.ai-model-pick:active{background:#DCEBFA}
-.ai-model-pick .amp-arrow{font-size:9px;opacity:.65}
 .filters button{padding:6px 13px;border-radius:16px;background:#FFFFFF;border:1px solid var(--line);font-size:11.5px;color:#8CA0B3}
 .filters button.on{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 3px 8px rgba(133,180,225,.35)}
 .empty{text-align:center;color:var(--muted);padding:26px;font-size:12px}
@@ -667,24 +662,25 @@ const CLOUD_PRESET={url:'https://qqfmpsckaenxqdgngpdt.supabase.co',key:'sb_publi
 const CLOUD={url:CLOUD_PRESET.url,key:CLOUD_PRESET.key,user:null,token:'',refreshToken:'',expiresAt:0,auto:false,lastSyncAt:''};
 try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||null;CLOUD.token=c.token||'';CLOUD.refreshToken=c.refreshToken||'';CLOUD.expiresAt=+c.expiresAt||0;CLOUD.auto=!!c.auto;CLOUD.lastSyncAt=c.lastSyncAt||'';if(c.url)CLOUD.url=c.url;if(c.key)CLOUD.key=c.key}}catch(e){}
 const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(CLOUD));
-/* AI 财富顾问配置：API Key 仅存本机，不随云端同步。apiKey=智谱，sfKey=硅基流动 */
+/* AI 财富顾问配置：只保留硅基流动 Qwen3-8B；Key 仅存本机，不随云端同步 */
 const AI_KEY='lg_ai_cfg_v1';
-const AI_CFG={apiKey:'',sfKey:'',model:'glm-4.7-flash',proxy:''};
-try{const a=JSON.parse(localStorage.getItem(AI_KEY));if(a){AI_CFG.apiKey=a.apiKey||'';AI_CFG.sfKey=a.sfKey||'';if(a.model)AI_CFG.model=a.model;if(a.proxy)AI_CFG.proxy=a.proxy}}catch(e){}
-/* 旧版本默认值 glm-4-flash / 已下线的 glm-4-flashx 自动迁移为 GLM-4.7-Flash */
-if(!AI_CFG.model||AI_CFG.model==='glm-4-flash'||AI_CFG.model==='glm-4-flashx')AI_CFG.model='glm-4.7-flash';
+const AI_MODEL_ID='Qwen/Qwen3-8B';
+const AI_MODEL_NAME='Qwen3-8B';
+const AI_MODEL_VENDOR='硅基流动';
+const AI_CFG={sfKey:'',model:AI_MODEL_ID,proxy:''};
+try{const a=JSON.parse(localStorage.getItem(AI_KEY));if(a){AI_CFG.sfKey=a.sfKey||'';if(a.model)AI_CFG.model=a.model;if(a.proxy)AI_CFG.proxy=a.proxy}}catch(e){}
+/* 仅保留 Qwen3-8B：历史上存过的智谱模型 ID（glm-4.7-flash / glm-4-flash / glm-4-flashx）统一迁移过来 */
+if(!/^Qwen\//i.test(AI_CFG.model||''))AI_CFG.model=AI_MODEL_ID;
 const saveAICfg=()=>localStorage.setItem(AI_KEY,JSON.stringify(AI_CFG));
-/* AI 云端代理：GLM 只能走代理（智谱不允许浏览器跨域）；Qwen 可填硅基流动 Key 国内直连 */
+/* 代理只作为可选通道（硅基流动允许跨域，通常用不到；填了才走） */
 const AI_PROXY_BUILTIN='https://lucky-river-e2f5lg-ai-proxy.2621477970.workers.dev';
 const aiProxyUrl=()=>AI_CFG.proxy||AI_PROXY_BUILTIN;
-const aiReady=()=>!!(aiProxyUrl()||AI_CFG.apiKey||AI_CFG.sfKey);
+const aiReady=()=>!!(aiProxyUrl()||AI_CFG.sfKey);
 let aiProxyDead=false; // 本会话内代理连不上后不再重试，避免每次提问都等超时
 /* 当前生效的调用方式（仅用于界面显示） */
 const aiModeText=()=>{
-  if(/^Qwen\//i.test(AI_CFG.model||'')&&AI_CFG.sfKey)return '硅基流动直连';
-  if(aiProxyUrl()&&!aiProxyDead)return '云端代理';
   if(AI_CFG.sfKey)return '硅基流动直连';
-  if(AI_CFG.apiKey)return '本机 Key';
+  if(aiProxyUrl()&&!aiProxyDead)return '云端代理';
   if(aiProxyDead)return '代理不可达';
   return '';
 };
@@ -2130,10 +2126,9 @@ function rCalendar(){
   });
 }
 
-/* ========== AI 财富顾问（智谱 GLM-4.7-Flash + 本地规则兜底） ========== */
+/* ========== AI 财富顾问（硅基流动 Qwen3-8B + 本地规则兜底） ========== */
 let chatLog=[];
-let aiInsightCache=''; // GLM 生成的智能洞察 HTML，重渲染时保留
-const GLM_URL='https://open.bigmodel.cn/api/paas/v4/chat/completions';
+let aiInsightCache=''; // 模型生成的智能洞察 HTML，重渲染时保留
 /* 把当前账本的关键财务数据组装成给模型的上下文摘要 */
 function aiContext(){
   const {inc,exp}=moneyInBook(),rate=inc>0?((inc-exp)/inc*100):0;
@@ -2162,7 +2157,7 @@ function aiAnswerLocal(q){
   if(/资产|净资产|理财|持仓/.test(q)){const h=holdingVals();return `净资产 ${money(netAsset())}；贵金属当前持仓金额 ${money(h.gold)}（初始 ${money(h.baseGold)} + 明细净额，手动数量 ${h.base.goldQty}），理财当前持仓金额 ${money(h.fund)}（初始 ${money(h.baseFund)} + 明细净额）。当前持仓金额 = 初始持仓金额 + 购买 − 赎回。`}
   return '我可以帮你分析储蓄率、支出结构、预算超支、攒钱目标和资产持仓。试试点上面的快捷问题，或换一种说法～';
 }
-/* ===== 调用层：代理 / 硅基流动直连 / 智谱直连 ===== */
+/* ===== 调用层：硅基流动直连（首选）/ 可选代理 ===== */
 const SF_URL='https://api.siliconflow.cn/v1/chat/completions';
 /* 统一请求：带超时、把网络层错误翻译成人话 */
 async function httpJSON(url,opts,ms){
@@ -2189,67 +2184,41 @@ function pickText(j){
   if(!s||!String(s).replace(/<think>[\s\S]*?<\/think>/g,'').trim())throw new Error('空响应');
   return String(s).replace(/<think>[\s\S]*?<\/think>/g,'').trim();
 }
+/* 直连硅基流动：浏览器可直接跨域调用（allow-origin:*），国内网络可用 */
+async function callDirectSF(messages,model){
+  if(!AI_CFG.sfKey)throw new Error('未配置硅基流动 API Key');
+  const body={model,messages,temperature:0.7,max_tokens:1024,stream:false,enable_thinking:false}; // 关闭思考模式，响应更快
+  const j=await httpJSON(SF_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.sfKey},body:JSON.stringify(body)},45000);
+  return pickText(j);
+}
+/* 备用代理（Key 存在服务端；通常用不到，填了代理且直连不可用时才走） */
 async function callProxy(messages,model){
   const j=await httpJSON(aiProxyUrl(),{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({model,messages,temperature:0.7,max_tokens:1024,stream:false})},8000);
   return pickText(j);
 }
-async function callDirectSF(messages,model){
-  if(!AI_CFG.sfKey)throw new Error('未配置硅基流动 API Key');
-  const body={model,messages,temperature:0.7,max_tokens:1024,stream:false};
-  if(/^Qwen\//i.test(model))body.enable_thinking=false; // Qwen3 关闭思考模式，响应更快
-  const j=await httpJSON(SF_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.sfKey},body:JSON.stringify(body)},45000);
-  return pickText(j);
-}
-async function callDirectZhipu(messages,model){
-  if(!AI_CFG.apiKey)throw new Error('未配置智谱 API Key');
-  const j=await httpJSON(GLM_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.apiKey},
-    body:JSON.stringify({model,messages,temperature:0.7,max_tokens:1024,stream:false})},45000);
-  return pickText(j);
-}
-/* 路由：Qwen 有本机 Key 时优先直连（国内可访问、CORS 已放行）；其余走云端代理；代理不通再退回本机 Key */
-async function callGLM(messages,modelOverride){
-  const model=modelOverride||AI_CFG.model||'glm-4.7-flash';
-  const isQwen=/^Qwen\//i.test(model);
+/* 路由：本机填了硅基流动 Key 就直连（首选）；没填或直连失败再试代理；都不行抛错由上层降级本地规则 */
+async function callAI(messages,modelOverride){
+  const model=modelOverride||AI_CFG.model||AI_MODEL_ID;
   let firstErr=null;
-  if(isQwen&&AI_CFG.sfKey)return await callDirectSF(messages,model);
+  if(AI_CFG.sfKey){
+    try{return await callDirectSF(messages,model)}catch(e){firstErr=e}
+  }
   if(aiProxyUrl()&&!aiProxyDead){
     try{return await callProxy(messages,model)}
-    catch(e){firstErr=e;if(e&&e.network)aiProxyDead=true}
+    catch(e){firstErr=firstErr||e;if(e&&e.network)aiProxyDead=true}
   }
-  if(isQwen)throw firstErr||new Error('未配置硅基流动 API Key');
-  try{return await callDirectZhipu(messages,model)}catch(e){
-    if(firstErr)throw firstErr;
-    throw new Error(aiProxyDead?'云端代理不可达，且未配置本机 Key':'未配置 API Key 或代理');
-  }
+  throw firstErr||new Error('未配置硅基流动 API Key');
 }
 const AI_SYS='你是「记账工作台」App 里的 AI 财富顾问。请用简体中文、亲切简洁地回答用户关于个人财务的问题，基于提供的账本数据给出具体分析和可执行建议。回答控制在 120 字以内，不要使用 markdown 标题，不要编造数据。';
-/* 可选模型（必须与 Worker 白名单一致；均为免费模型） */
-const AI_MODELS=[
-  {v:'glm-4.7-flash',label:'glm-4.7-flash（智谱）'},
-  {v:'Qwen/Qwen3-8B',label:'Qwen3-8B（硅基流动）'}
-];
-const AI_MODEL_NAMES={'glm-4.7-flash':'GLM-4.7-Flash','Qwen/Qwen3-8B':'Qwen3-8B','glm-4-flash':'GLM-4-Flash'};
-const aiModelName=()=>AI_MODEL_NAMES[AI_CFG.model]||AI_CFG.model||'GLM-4.7-Flash';
-const aiModelVendor=()=>/^Qwen\//i.test(AI_CFG.model||'')?'硅基流动':'智谱';
-const aiModelFull=()=>aiModelName()+'（'+aiModelVendor()+'）';
-const aiModelLabel=()=>{const m=AI_MODELS.find(x=>x.v===AI_CFG.model);return (m||AI_MODELS[0]).label};
-/* 问答：优先当前模型，失败时若本机有硅基流动 Key 则自动改用 Qwen 直连，再不行降级本地规则 */
+const aiModelName=()=>AI_MODEL_NAME;
+const aiModelFull=()=>AI_MODEL_NAME+'（'+AI_MODEL_VENDOR+'）';
+/* 问答：调用模型，失败降级本地规则 */
 async function aiAnswer(q){
   if(!aiReady())return aiAnswerLocal(q);
   const msgs=[{role:'system',content:AI_SYS+'\n\n【当前账本数据】\n'+aiContext()},{role:'user',content:q}];
-  try{return await callGLM(msgs)}
-  catch(e){
-    /* GLM 只能走代理：国内网络访问不了 workers.dev 时会失败，自动切到 Qwen 直连 */
-    if(AI_CFG.sfKey&&!/^Qwen\//i.test(AI_CFG.model||'')){
-      try{
-        const txt=await callDirectSF(msgs,'Qwen/Qwen3-8B');
-        AI_CFG.model='Qwen/Qwen3-8B';saveAICfg();aiInsightCache='';bindAISection._insightDone=false;
-        return txt+'\n\n（云端代理不可达，已自动切换为 Qwen3-8B 直连）';
-      }catch(e2){}
-    }
-    return aiAnswerLocal(q)+`\n\n（AI 服务暂不可用：${e.message}，已用本地规则回答）`;
-  }
+  try{return await callAI(msgs)}
+  catch(e){return aiAnswerLocal(q)+`\n\n（AI 服务暂不可用：${e.message}，已用本地规则回答）`}
 }
 /* AI 财富顾问片段（已合并进「概览」首页） */
 function aiSectionHTML(){
@@ -2267,7 +2236,7 @@ function aiSectionHTML(){
   const modelTag=aiReady()?`<span style="font-size:10px;font-weight:600;color:var(--pri);background:#EAF3FD;padding:2px 7px;border-radius:8px;margin-left:6px">${curModelName}</span>`:'<span style="font-size:10px;font-weight:600;color:#8CA0B3;background:#F0F4F8;padding:2px 7px;border-radius:8px;margin-left:6px">本地规则</span>';
   const insightHTML=aiInsightCache||insights.map(x=>`<div class="hint" style="margin-bottom:7px;font-size:12px">${x}</div>`).join('');
   return `<div class="card"><h3>AI 财富顾问 · 智能洞察${modelTag}</h3><div id="aiInsights">${insightHTML}</div></div>
-    <div class="card"><h3>AI 财富顾问 · 问问顾问<button type="button" class="ai-model-pick" id="aiModelPick">${aiModelLabel()}<span class="amp-arrow">▾</span></button></h3><div class="filters">${qs.map(x=>`<button data-q="${x}">${x}</button>`).join('')}</div>
+    <div class="card"><h3>AI 财富顾问 · 问问顾问</h3><div class="filters">${qs.map(x=>`<button data-q="${x}">${x}</button>`).join('')}</div>
     <div class="chat-box" id="chatBox">${chatLog.length?chatLog.map(c=>`<div class="chat-q">${c.q}</div><div class="chat-a">${c.a}</div>`).join(''):'<div class="hint">点上方快捷问题或直接输入，顾问会根据你的账本数据回答。</div>'}</div>
     <div class="nl-row"><input id="chatInput" placeholder="输入你的问题…"><button class="mini-btn add" id="chatSend">发送</button></div></div>`;
 }
@@ -2284,15 +2253,11 @@ function bindAISection(){
   $('content').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>ask(b.dataset.q));
   const send=$('chatSend');if(send)send.onclick=()=>{const q=$('chatInput').value.trim();ask(q)};
   const inp=$('chatInput');if(inp)inp.onkeydown=e=>{if(e.key==='Enter'){const q=inp.value.trim();ask(q)}};
-  /* 模块内模型切换（选择后重置洞察缓存并重新请求） */
-  const mp=$('aiModelPick');
-  if(mp)mp.onclick=()=>openOptionSheet({title:'选择 AI 模型',items:AI_MODELS.map(m=>({v:m.v,label:m.label})),sel:AI_CFG.model,
-    onPick:v=>{if(v===AI_CFG.model)return;AI_CFG.model=v;saveAICfg();aiInsightCache='';bindAISection._insightDone=false;render();toast('已切换模型：'+v)}});
   /* 已启用 AI 时异步刷新智能洞察（每页仅一次，提问重渲染不重复请求） */
   if(aiReady()&&$('aiInsights')&&!bindAISection._insightDone){
     bindAISection._insightDone=true;
     const ctx=aiContext();
-    callGLM([{role:'system',content:AI_SYS+'\n\n请用 3 条短句（每条不超过 30 字，可用 emoji 开头）总结这份账本数据并给出建议，每条单独一行。\n\n【当前账本数据】\n'+ctx},{role:'user',content:'请给出 3 条财务洞察建议'}]).then(txt=>{
+    callAI([{role:'system',content:AI_SYS+'\n\n请用 3 条短句（每条不超过 30 字，可用 emoji 开头）总结这份账本数据并给出建议，每条单独一行。\n\n【当前账本数据】\n'+ctx},{role:'user',content:'请给出 3 条财务洞察建议'}]).then(txt=>{
       aiInsightCache=String(txt).split(/\n+/).filter(Boolean).map(x=>`<div class="hint" style="margin-bottom:7px;font-size:12px">${escHtml(x.replace(/^\s*[-•*\d.、]+/,''))}</div>`).join('');
       const box2=$('aiInsights');if(box2)box2.innerHTML=aiInsightCache;
     }).catch(()=>{bindAISection._insightDone=false});
@@ -2364,39 +2329,36 @@ function cloudSheet(){
   }
 }
 function aiCfgSheet(){
-  const on=aiReady(), hasBuiltin=!!AI_PROXY_BUILTIN, clearLabel=hasBuiltin?'恢复默认':'清除配置';
+  const on=aiReady(), clearLabel='清除配置';
   const statusTxt=aiUsable()?'<span style="color:var(--green)">已启用 ✅</span>（当前通道：'+escHtml(aiModeText()||'—')+'）':'<span style="color:var(--muted)">未配置可用通道（使用本地规则）</span>';
   openSheet(`<h3>AI 财富顾问配置</h3>
-    <div class="hint" style="margin-bottom:10px">两种模型来源：<b>Qwen3-8B</b>（硅基流动）允许浏览器直连，<b>国内网络可用</b>；<b>GLM-4.7-Flash</b>（智谱）不允许跨域，只能经代理转发（可部署在 Vercel / Cloudflare，地址填在下方）。<br>当前状态：${statusTxt}</div>
-    <div class="field"><label>硅基流动 API Key（推荐 · 国内直连）</label><input id="aiSfKey" type="password" placeholder="sk- 开头，cloud.siliconflow.cn 免费获取" value="${escHtml(AI_CFG.sfKey)}"></div>
-    <div class="hint" style="margin:-2px 0 10px">填了它并选择 Qwen3-8B，请求直接从浏览器发到硅基流动，不经过 workers.dev，手机上也能用。</div>
-    <div class="field"><label>智谱 API Key（可选，需自建代理或可访问代理时生效）</label><input id="aiKey" type="password" placeholder="形如 xxxxx.xxxxx" value="${escHtml(AI_CFG.apiKey)}"></div>
-    <div class="field"><label>自定义代理地址（可选）</label><input id="aiProxy" placeholder="https://xxx.vercel.app/api/chat 或 https://xxx.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
-    <div class="hint" style="margin:-2px 0 10px">模型选择在首页「AI 财富顾问 · 问问顾问」标题右侧（当前：${escHtml(aiModelLabel())}）。</div>
+    <div class="hint" style="margin-bottom:10px">模型：<b>Qwen3-8B</b>（硅基流动）。它允许浏览器直接调用，<b>国内网络可用</b>，只需填入你自己的硅基流动 API Key。<br>当前状态：${statusTxt}</div>
+    <div class="field"><label>硅基流动 API Key</label><input id="aiSfKey" type="password" placeholder="sk- 开头，cloud.siliconflow.cn 免费获取" value="${escHtml(AI_CFG.sfKey)}"></div>
+    <div class="hint" style="margin:-2px 0 10px">Key 只保存在本机浏览器，不会上传或同步到任何地方。</div>
+    <div class="field"><label>自定义代理地址（可选，一般不用填）</label><input id="aiProxy" placeholder="https://xxx.vercel.app/api/chat" value="${escHtml(AI_CFG.proxy)}"></div>
+    <div class="hint" style="margin:-2px 0 10px">已有的云端代理（Cloudflare / Vercel）仍可用作备用通道：当本机没填 Key 或直连失败时，会尝试经代理转发。</div>
     <div class="btn-row" style="margin-top:6px"><button class="btn add" id="aiSave">保存并启用</button>${on?'<button class="btn sec" id="aiClear">'+clearLabel+'</button>':''}</div>
     <button class="btn sec" id="aiTest" style="width:100%;margin-top:8px">${ICO_SEARCH} 测试连接</button>
-    <div class="hint" style="margin-top:8px">优先级：硅基流动直连（Qwen + 有 Key）→ 云端代理 → 本机 Key 直连 → 本地规则。任何一步失败都会自动退到下一步，功能不会中断。</div>
+    <div class="hint" style="margin-top:8px">优先级：硅基流动直连（填了 Key）→ 备选代理 → 本地规则。任一环节失败都会自动退回，功能不会中断。</div>
     <button class="close" onclick="closeSheet()">✕</button>`);
   $('aiSave').onclick=()=>{
-    const k=$('aiKey').value.trim(), px=$('aiProxy').value.trim(), sf=$('aiSfKey').value.trim();
+    const px=$('aiProxy').value.trim(), sf=$('aiSfKey').value.trim();
     if(px&&!/^https:\/\//.test(px)){toast('代理地址需以 https:// 开头');return}
-    if(!px&&!k&&!sf){toast('请至少填写一个 Key 或代理地址');return}
-    AI_CFG.apiKey=k;AI_CFG.sfKey=sf;AI_CFG.proxy=px;aiProxyDead=false;
-    /* 只填了硅基流动 Key 时默认用 Qwen，免得每次都先试一条走不通的 GLM 代理 */
-    if(sf&&!k&&!px)AI_CFG.model='Qwen/Qwen3-8B';
+    if(!px&&!sf){toast('请填写硅基流动 API Key');return}
+    AI_CFG.sfKey=sf;AI_CFG.proxy=px;aiProxyDead=false;
     aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();
-    toast('AI 财富顾问已启用（'+aiModelName()+' · '+(aiModeText()||'本地规则')+'）');
+    toast('AI 财富顾问已启用（'+aiModelFull()+' · '+(aiModeText()||'本地规则')+'）');
   };
-  if($('aiClear'))$('aiClear').onclick=()=>{AI_CFG.apiKey='';AI_CFG.sfKey='';AI_CFG.proxy='';aiProxyDead=false;aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();toast(hasBuiltin?'已清除本机 Key':'已清除配置，恢复本地规则')};
+  if($('aiClear'))$('aiClear').onclick=()=>{AI_CFG.sfKey='';AI_CFG.proxy='';aiProxyDead=false;aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();toast('已清除配置，恢复本地规则')};
   $('aiTest').onclick=async()=>{
-    const k=$('aiKey').value.trim(), px=$('aiProxy').value.trim(), sf=$('aiSfKey').value.trim();
-    if(!px&&!k&&!sf){toast('请先填写 Key 或代理地址');return}
+    const px=$('aiProxy').value.trim(), sf=$('aiSfKey').value.trim();
+    if(!px&&!sf){toast('请先填写硅基流动 API Key');return}
     toast('测试中…');
-    const old={apiKey:AI_CFG.apiKey,sfKey:AI_CFG.sfKey,proxy:AI_CFG.proxy,dead:aiProxyDead};
-    AI_CFG.apiKey=k;AI_CFG.sfKey=sf;AI_CFG.proxy=px;aiProxyDead=false;
-    try{const r=await callGLM([{role:'user',content:'请只回复两个字：正常'}]);toast('✅ 连接成功：'+r.slice(0,30))}
-    catch(e){toast('❌ 连接失败：'+(e.message||'请检查配置'))}
-    finally{AI_CFG.apiKey=old.apiKey;AI_CFG.sfKey=old.sfKey;AI_CFG.proxy=old.proxy;aiProxyDead=old.dead}
+    const old={sfKey:AI_CFG.sfKey,proxy:AI_CFG.proxy,dead:aiProxyDead};
+    AI_CFG.sfKey=sf;AI_CFG.proxy=px;aiProxyDead=false;
+    try{const r=await callAI([{role:'user',content:'请只回复两个字：正常'}]);toast('✅ 连接成功：'+r.slice(0,30))}
+    catch(e){toast('❌ 连接失败：'+(e.message||'请检查 Key'))}
+    finally{AI_CFG.sfKey=old.sfKey;AI_CFG.proxy=old.proxy;aiProxyDead=old.dead}
   };
 }
 function sqlSheet(){
