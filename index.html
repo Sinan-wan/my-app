@@ -47,7 +47,7 @@ button{cursor:pointer}
 /* 平铺左侧导航：仅名称 */
 .sidebar{position:fixed;left:0;top:0;bottom:0;width:230px;z-index:60;
   background:#fff;
-  border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 10px;overflow-y:auto;box-shadow:4px 0 20px rgba(133,180,225,.06)}
+  border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 4px;overflow-y:auto;box-shadow:4px 0 20px rgba(133,180,225,.06)}
 .side-head{padding:0 4px 10px;min-height:44px;border-bottom:1px solid var(--line);margin-bottom:10px;display:flex;align-items:center;gap:7px}
 .side-head .logo{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#85B4E1,#3A9D78)}
 .side-head .brand{font-size:15px;font-weight:800;color:var(--ink);letter-spacing:.2px}
@@ -513,15 +513,15 @@ button{cursor:pointer}
 
 /* 统一手机 App 布局：所有屏宽下主内容居中限制 480px，侧栏改为抽屉、汉堡菜单常驻 */
 @media(min-width:769px){
-  .sidebar{left:-100%;width:230px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
+  .sidebar{left:-100%;width:100px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
     transition:left .28s cubic-bezier(.22,1,.36,1)}
   .sidebar.open{left:0}
   .side-head{padding:0 0 12px;justify-content:flex-start}
   .side-head .brand,.side-head .side-sub{display:none}
   .side-head .logo{width:28px;height:28px;border-radius:9px}
-  .side-book{font-size:13px;padding:10px 8px;margin-bottom:4px;white-space:nowrap}
+  .side-book{font-size:13px;padding:10px 4px;margin-bottom:4px;white-space:nowrap}
   .side-nav{border-top:1px solid var(--line);padding-top:10px}
-  .side-nav a{font-size:13px;padding:11px 6px;margin:0 3px 3px;line-height:1.35;
+  .side-nav a{font-size:13px;padding:11px 2px;margin:0 1px 3px;line-height:1.35;
     justify-content:center;text-align:center;white-space:nowrap;border-radius:12px}
   .side-account{font-size:11px;padding:10px 4px 0}
   .drawer-close{display:inline-flex}
@@ -532,19 +532,19 @@ button{cursor:pointer}
 
 /* ===== 手机端：抽屉式汉堡菜单（侧栏默认移出屏幕左侧，.open 滑入） ===== */
 @media(max-width:768px){
-  /* 侧边栏：默认藏于屏幕左侧之外，加 .open 平滑滑入；宽度 120px，右侧露出主页面 */
-  .sidebar{left:-100%;width:120px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
+  /* 侧边栏：默认藏于屏幕左侧之外，加 .open 平滑滑入；宽度 100px，右侧露出主页面 */
+  .sidebar{left:-100%;width:100px;z-index:210;box-shadow:4px 0 24px rgba(44,62,80,.18);
     transition:left .28s cubic-bezier(.22,1,.36,1)}
   .sidebar.open{left:0}
   /* 抽屉态：隐藏品牌文字，仅保留 logo */
   .side-head{padding:0 0 12px;justify-content:flex-start}
   .side-head .brand,.side-head .side-sub{display:none}
   .side-head .logo{width:26px;height:26px;border-radius:8px}
-  .side-book{font-size:13px;padding:10px 8px;margin-bottom:4px;white-space:nowrap}
+  .side-book{font-size:13px;padding:10px 4px;margin-bottom:4px;white-space:nowrap}
   /* 账本按钮与菜单之间的浅色分割线 */
   .side-nav{border-top:1px solid var(--line);padding-top:10px}
   /* 菜单项紧凑：缩小上下 padding、取消固定行高、左对齐 */
-  .side-nav a{font-size:13px;padding:11px 6px;margin:0 3px 3px;line-height:1.35;
+  .side-nav a{font-size:13px;padding:11px 2px;margin:0 1px 3px;line-height:1.35;
     justify-content:center;text-align:center;white-space:nowrap;border-radius:12px}
   .side-account{font-size:11px;padding:10px 4px 0}
   .drawer-close{display:inline-flex}
@@ -1494,7 +1494,7 @@ function rangeDialog(key){
 function rOverview(){
   const {inc,exp}=moneyInBook(),np=netParts(),h=holdingVals();
   const curBook=DB.books.find(b=>b.id===bid());
-  page(MODULES[0],`<div class="stat ov-asset"><div class="k">总资产（净资产）</div><div class="v p">${maskedMoney(np.net)}</div><div class="hint" style="margin-top:6px">所有账户当前金额合计 ${maskedMoney(np.acc)} － 借贷负债 ${maskedMoney(np.loan)}（未结清的借入）</div></div>
+  page(MODULES[0],`<div class="stat ov-asset"><div class="k">总资产（净资产）</div><div class="v p">${maskedMoney(np.net)}</div></div>
   <div class="ov-trio">
     <div class="stat"><div class="k">累计收入</div><div class="v g">${money(inc)}</div></div>
     <div class="stat"><div class="k">累计支出</div><div class="v r">${money(exp)}</div></div>
@@ -2182,7 +2182,7 @@ function editTxDialog(id){
     <div class="field"><label>分类</label><select id="edCat">${catList.map(c=>`<option ${c===t.cat?'selected':''}>${c}</option>`).join('')}</select></div>
     <div class="field"><label>备注</label><input id="edNote" value="${(t.note||'').replace(/"/g,'&quot;')}"></div>
     ${accBlockHTML('ed',t.accountId||(accs[0]?accs[0].id:''),f0,t0)}
-    <div class="btn-row"><button class="btn add" id="edOk">保存修改</button><button class="btn" onclick="closeSheet()">取消</button></div>
+    <div class="btn-row"><button class="btn sec" onclick="closeSheet()">取消</button><button class="btn add" id="edOk">保存修改</button></div>
     <button class="close" onclick="closeSheet()">✕</button>`);
   const syncAcc=bindAccBlock('ed');
   syncAcc(t.type);
