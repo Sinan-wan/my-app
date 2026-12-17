@@ -1080,7 +1080,7 @@ function acctCurrent(a){
   });
   return +v.toFixed(2)
 }
-/* 净资产 = 所有账户当前金额之和 + 理财持仓当前金额 − 借贷负债（未结清的借入） */
+/* 净资产 = 所有账户当前金额之和 − 借贷负债（未结清的借入） */
 function loanLiability(){return inBook(DB.loans).filter(l=>!l.settled&&l.type==='owe').reduce((s,l)=>s+Number(l.amt||0),0)}
 function holdingsValue(){
   const h=holdingVals();
@@ -1094,7 +1094,7 @@ function holdingsValue(){
 function netParts(){
   const acc=+inBook(DB.accounts).reduce((s,a)=>s+acctCurrent(a),0).toFixed(2);
   const hold=holdingsValue(),loan=loanLiability();
-  return {acc,hold,loan,net:+(acc+hold-loan).toFixed(2)};
+  return {acc,hold,loan,net:+(acc-loan).toFixed(2)};
 }
 function netAsset(){return netParts().net}
 function maskedMoney(v){return hideAmt?'¥••••••':money(v)}
@@ -1494,7 +1494,7 @@ function rangeDialog(key){
 function rOverview(){
   const {inc,exp}=moneyInBook(),np=netParts(),h=holdingVals();
   const curBook=DB.books.find(b=>b.id===bid());
-  page(MODULES[0],`<div class="stat ov-asset"><div class="k">总资产（净资产）</div><div class="v p">${maskedMoney(np.net)}</div><div class="hint" style="margin-top:6px">账户 ${maskedMoney(np.acc)} ＋ 理财持仓 ${maskedMoney(np.hold)} － 借贷负债 ${maskedMoney(np.loan)}</div></div>
+  page(MODULES[0],`<div class="stat ov-asset"><div class="k">总资产（净资产）</div><div class="v p">${maskedMoney(np.net)}</div><div class="hint" style="margin-top:6px">所有账户当前金额合计 ${maskedMoney(np.acc)} － 借贷负债 ${maskedMoney(np.loan)}（未结清的借入）</div></div>
   <div class="ov-trio">
     <div class="stat"><div class="k">累计收入</div><div class="v g">${money(inc)}</div></div>
     <div class="stat"><div class="k">累计支出</div><div class="v r">${money(exp)}</div></div>
@@ -2163,11 +2163,8 @@ let fltType='all',fltCat='',fltAcc='';
 let nlLastId=null;
 /* 账户页隐私开关：隐藏金额（大额资产打码） */
 let hideAmt=false;try{hideAmt=localStorage.getItem('lg_hide_amt')==='1'}catch(e){}
-/* 统计页：按所选月份统计 + 口径开关 */
+/* 统计页：按所选月份统计，口径固定为「仅日常收支」（排除投资本金 / 不计收支 / 内部划转） */
 let statsCur=new Date();
-let statsDailyOnly=true,statsExcludeTransfer=true,statsExcludeInternal=true;
-try{const sp=JSON.parse(localStorage.getItem('lg_stats_pref_v1')||'null');if(sp){if(typeof sp.dailyOnly==='boolean')statsDailyOnly=sp.dailyOnly;if(typeof sp.excludeTransfer==='boolean')statsExcludeTransfer=sp.excludeTransfer;if(typeof sp.excludeInternal==='boolean')statsExcludeInternal=sp.excludeInternal}}catch(e){}
-const saveStatsPref=()=>{try{localStorage.setItem('lg_stats_pref_v1',JSON.stringify({dailyOnly:statsDailyOnly,excludeTransfer:statsExcludeTransfer,excludeInternal:statsExcludeInternal}))}catch(e){}};
 /* 统计构成列表：排序方向 / 是否展开全部 */
 const statUI={sort:{},showAll:{}};
 function editTxDialog(id){
@@ -2244,11 +2241,8 @@ function editTxDialog(id){
 function statsScope(){
   const y=statsCur.getFullYear(),m=statsCur.getMonth()+1,ym=`${y}-${String(m).padStart(2,'0')}`;
   const monthAll=inBook(DB.tx).filter(t=>String(t.date||'').startsWith(ym));
-  let scope=monthAll.slice();
-  if(statsExcludeTransfer)scope=scope.filter(t=>t.type!=='transfer');
-  if(statsExcludeInternal)scope=scope.filter(t=>t.type!=='internal');
-  let tx=scope.filter(t=>t.type==='income'||t.type==='expense');
-  if(statsDailyOnly)tx=tx.filter(t=>!isInvestCat(t));
+  const scope=monthAll.filter(t=>t.type!=='transfer'&&t.type!=='internal');
+  const tx=scope.filter(t=>(t.type==='income'||t.type==='expense')&&!isInvestCat(t));
   return {y,m,ym,monthAll,scope,tx};
 }
 function compData(tx,type,baseCats){
@@ -2286,11 +2280,6 @@ function rStats(){
       <span class="mon-pick" id="stMonthPick"><b>${ymTxt} ▾</b></span>
       <button class="mini-btn sec" id="stNext">下个月 ›</button>
     </div>
-    <div class="stats-checks">
-      <button class="sc-item ${statsDailyOnly?'on':''}" id="tgDaily" title="排除理财、存款、贵金属等投资本金"><span class="sc-box">✓</span>仅日常收支</button>
-      <button class="sc-item ${statsExcludeTransfer?'on':''}" id="tgTransfer" title="排除「不计收支」流水"><span class="sc-box">✓</span>排除不计收支</button>
-      <button class="sc-item ${statsExcludeInternal?'on':''}" id="tgInternal" title="排除「内部划转」流水"><span class="sc-box">✓</span>排除内部划转</button>
-    </div>
     <div class="stats-note">${ymTxt} 共 ${monthAll.length} 笔，计入收支统计 ${tx.length} 笔</div>
   </div>`;
   const bindMonth=()=>{
@@ -2299,9 +2288,6 @@ function rStats(){
     $('stMonthPick').onclick=()=>openMonthSheet({title:'选择统计月份',value:ym,onPick:v=>{
       const mm=/^(\d{4})-(\d{2})$/.exec(v);if(mm){statsCur=new Date(+mm[1],+mm[2]-1,1);rStats()}
     }});
-    $('tgDaily').onclick=()=>{statsDailyOnly=!statsDailyOnly;saveStatsPref();rStats()};
-    $('tgTransfer').onclick=()=>{statsExcludeTransfer=!statsExcludeTransfer;saveStatsPref();rStats()};
-    $('tgInternal').onclick=()=>{statsExcludeInternal=!statsExcludeInternal;saveStatsPref();rStats()};
   };
   if(!tx.length){
     page(MODULES[2],monthBar+`<div class="card">${emptyBox(`${ymTxt}暂无计入统计的收支记录`,'换个统计口径或切换月份看看',true)}</div>`);
@@ -2513,9 +2499,9 @@ function rAccount(){
     <div style="flex:1;text-align:right"><div class="acc-lb">当前金额</div><div class="acc-cur" data-drillacc="${a.id}" title="点击查看该账户全部统计明细">${hideAmt?'¥••••••':money(cur)}</div></div></div></div>`;
   }).join('');
   page(MODULES[5],`<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><h3 style="margin:0">净资产（账户维度）</h3><button class="mask-toggle ${hideAmt?'on':''}" id="maskToggle">${hideAmt?'🙈 显示金额':'👁 隐藏金额'}</button></div><div class="stat"><div class="k">净资产合计</div><div class="v p">${maskedMoney(np.net)}</div></div>
-    <div class="hint" style="margin-top:8px">净资产 = 所有账户当前金额之和 <b>${maskedMoney(np.acc)}</b> ＋ 理财持仓当前金额 <b>${maskedMoney(np.hold)}</b> − 借贷负债 <b>${maskedMoney(np.loan)}</b>（未结清的借入）。</div></div>
+    <div class="hint" style="margin-top:8px">净资产 = 所有账户当前金额之和 <b>${maskedMoney(np.acc)}</b> − 借贷负债 <b>${maskedMoney(np.loan)}</b>（未结清的借入）。</div></div>
     <div class="card"><h3>账户列表</h3>${rows||'<div class="empty">还没有账户，点击下方添加</div>'}<button class="btn add" id="addAcc">＋ 添加账户</button></div>
-    <div class="card"><h3 class="fold-title" id="foldAccRule">金额怎么算 <span class="arrow">▸ 点击展开</span></h3><div class="hint" id="accRuleBody" style="display:none;margin-top:8px">当前金额 = 初始金额 + 明细中该账户的收入 − 支出；「不计收支 / 内部划转」的互转则转出账户减少、转入账户增加。账户页金额合计之外，再加上理财持仓当前金额（贵金属 + 理财 + 各持仓项）、减去未结清的借入，才是首页的「总资产（净资产）」。隐藏金额只作用于本页与首页总资产展示，不会修改任何数据。</div></div>`);
+    <div class="card"><h3 class="fold-title" id="foldAccRule">金额怎么算 <span class="arrow">▸ 点击展开</span></h3><div class="hint" id="accRuleBody" style="display:none;margin-top:8px">当前金额 = 初始金额 + 明细中该账户的收入 − 支出；「不计收支 / 内部划转」的互转则转出账户减少、转入账户增加。净资产 = 所有账户当前金额之和 − 未结清的借入。隐藏金额只作用于本页与首页总资产展示，不会修改任何数据。</div></div>`);
   $('maskToggle').onclick=()=>{hideAmt=!hideAmt;try{localStorage.setItem('lg_hide_amt',hideAmt?'1':'0')}catch(e){}render();toast(hideAmt?'已隐藏金额':'已显示金额')};
   $('foldAccRule').onclick=()=>{const b=$('accRuleBody'),open=b.style.display==='none';b.style.display=open?'block':'none';$('foldAccRule').querySelector('.arrow').textContent=open?'▾ 点击收起':'▸ 点击展开'};
   $('content').querySelectorAll('[data-renacc]').forEach(el=>el.onclick=()=>{
@@ -3075,12 +3061,12 @@ function rSettings(){
   <div class="card"><h3>我的账本</h3>${books}<button class="btn add" id="newBook">＋ 新建账本</button></div>
   <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div><div class="soft-tip">登录状态会自动续期，若过期请重新登录。</div></div>
   <div class="card"><h3 class="fold-title" id="foldAI">AI 财富顾问 <span class="arrow">▸ 点击展开</span></h3><div class="hint">模型：${aiModelFull()}　状态：${aiReady()?'<span style="color:var(--green)">已启用 ✅（'+aiModeText()+'）</span>':'<span style="color:var(--muted)">未配置 API Key（使用本地规则）</span>'}</div></div>
-  <div class="card"><h3 class="fold-title" id="foldSql">开发者选项 / 首次使用配置 <span class="arrow">▼</span></h3></div>
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn" id="billImpBtn" style="width:100%">导入账单并识别</button>
     <div class="btn-row" style="margin-top:8px"><button class="btn-ghost dual" id="expData" title="导出完整 JSON 备份"><b>导出 JSON</b><small>完整备份</small></button><button class="btn-ghost dual" id="expCsv" title="导出当前账本明细为 CSV 表格"><b>导出 CSV</b><small>表格数据</small></button></div>
     <button class="btn-ghost" id="impData" style="width:100%;margin-top:8px">导入数据（JSON 备份）</button>
     <div class="hint" style="margin-top:8px">导入账单支持微信 / 支付宝 / 银行卡（Excel / CSV），自动识别消费明细，优先按交易订单号去重（同一时间、金额的不同订单分别计入）；「导出 JSON」为完整数据备份（可再导入还原）；「导出 CSV」仅导出当前账本的明细流水（日期 / 类型 / 分类 / 金额 / 备注 / 账户），带 BOM 头可直接用 Excel 打开；导入 JSON 会覆盖当前浏览器数据。</div></div>
+  <div class="card"><h3 class="fold-title" id="foldSql">开发者选项 / 首次使用配置 <span class="arrow">▼</span></h3></div>
   <div class="card"><h3>关于数据</h3><div class="hint">登录并配置云端后数据可上传到你的 Supabase 云端实现跨设备同步；未登录时数据仅存本机浏览器 localStorage。各账本数据相互隔离。</div></div>`);
   $('foldCloud').onclick=cloudSheet;
   $('foldAI').onclick=aiCfgSheet;
