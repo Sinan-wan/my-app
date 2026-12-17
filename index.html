@@ -828,7 +828,7 @@ const aiModeText=()=>AI_CFG.sfKey?'硅基流动直连':'';
 const aiUsable=()=>aiReady();
 /* 本地数据带最后修改时间，用于和云端比对，避免旧数据覆盖新数据 */
 function localDirty(){return !CLOUD.lastSyncAt||!!(DB._localUpdated&&DB._localUpdated>CLOUD.lastSyncAt)}
-function save(){DB._localUpdated=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(DB));if(CLOUD.auto&&CLOUD.token&&CLOUD.url&&CLOUD.key){clearTimeout(save._t);save._t=setTimeout(()=>cloudPush(true),1500)}}
+function save(){recalcBalances();DB._localUpdated=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(DB));if(CLOUD.auto&&CLOUD.token&&CLOUD.url&&CLOUD.key){clearTimeout(save._t);save._t=setTimeout(()=>cloudPush(true),1500)}}
 
 const $=id=>document.getElementById(id);
 const bid=()=>DB.currentBookId;
@@ -1682,40 +1682,66 @@ function txRowHTML(t,extraTag,balText){
   const amtFinal=balText===undefined?amtHTML:`<div class="amt-wrap">${amtHTML}<small class="amt-bal">${balText}</small></div>`;
   return `<div class="row edit-row" data-edit="${t.id}" title="点击修改"><div class="ico">${ico}</div><div class="nm"><b>${t.note}</b><small>${sub}</small>${extraTag||''}</div>${amtFinal}<button class="del-ico" data-deltx="${t.id}" title="删除这笔明细">${ICO_DEL}</button></div>`;
 }
-/* 逐笔交易后的账户余额：按日期从早到晚累计（同日按数据原始顺序），与明细页倒序展示无关 */
-function txBalancesAfter(){
+/* ===== 明细余额：正向遍历按日期 + ID 排序，结果写回 balanceAfter 并随 save 持久化 ===== */
+const acctHasInit=a=>!!a&&a.initBalance!==undefined&&a.initBalance!==null&&String(a.initBalance).trim()!==''&&isFinite(Number(a.initBalance));
+/* ID 自然排序：t2 排在 t10 前；时间戳 ID 也按数字段比较 */
+function natIdCmp(x,y){
+  const a=String(x||''),b=String(y||'');
+  if(a===b)return 0;
+  const re=/\d+/g,na=a.match(re)||[],nb=b.match(re)||[];
+  for(let i=0;i<Math.max(na.length,nb.length);i++){
+    if(na[i]===undefined)return -1;
+    if(nb[i]===undefined)return 1;
+    const d=Number(na[i])-Number(nb[i]);
+    if(d)return d;
+  }
+  return a.localeCompare(b);
+}
+function recalcBalances(){
   const accs=inBook(DB.accounts);
-  const byId=id=>accs.find(a=>a.id===id);
-  const byName=n=>accs.find(a=>a.name===n);
-  const resolve=(id,name)=>byId(id)||(name?byName(String(name).trim()):null);
-  const ordered=inBook(DB.tx).map((t,i)=>({t,i})).sort((x,y)=>{
+  const byId=new Map(accs.map(a=>[a.id,a]));
+  const byName=new Map(accs.map(a=>[String(a.name||'').trim(),a]));
+  const resolve=(id,name)=>byId.get(id)||(name?byName.get(String(name).trim()):null);
+  const all=inBook(DB.tx);
+  /* 全量重算：先清除旧值，避免删除流水/账户后残留 */
+  all.forEach(t=>{delete t.balanceAfter;delete t.balanceAfterFrom;delete t.balanceAfterTo;delete t.balanceNoInit});
+  const ordered=all.map((t,i)=>({t,i})).sort((x,y)=>{
     const c=String(x.t.date||'').localeCompare(String(y.t.date||''));
-    return c||x.i-y.i;
+    return c||natIdCmp(x.t.id,y.t.id)||x.i-y.i;
   });
-  const running={},res={};
+  const running={};
+  const step=(a,delta,key,t)=>{
+    if(!acctHasInit(a))return;
+    if(running[a.id]===undefined)running[a.id]=Number(a.initBalance);
+    running[a.id]=+(running[a.id]+delta).toFixed(2);
+    t[key]=running[a.id];
+  };
   ordered.forEach(({t})=>{
     const amt=Number(t.amt)||0,dual=isDual(t.type);
     const from=dual?resolve(t.fromId,t.fromName):null;
     const to=dual?resolve(t.toId,t.toName):null;
     const main=dual?null:(resolve(t.accountId,t.accountName)||from||to);
-    const parts=[];
-    if(main)parts.push({a:main,delta:t.type==='income'?amt:-amt});
-    else{
-      if(from)parts.push({a:from,delta:-amt});
-      if(to)parts.push({a:to,delta:amt});
+    if(main){
+      step(main,t.type==='income'?amt:-amt,'balanceAfter',t);
+      if(t.balanceAfter===undefined)t.balanceNoInit=true;
+      return;
     }
-    parts.forEach(({a,delta})=>{
-      // 只有账户存在初始金额（>0）时才推算并显示余额，避免显示错误余额
-      const init=Number(a.initBalance);
-      if(!isFinite(init)||init<=0)return;
-      if(running[a.id]===undefined)running[a.id]=init;
-      running[a.id]+=delta;
-      const v=+running[a.id].toFixed(2);
-      if(res[t.id]===undefined)res[t.id]=v;
-      res[t.id+'|'+a.id]=v;
-    });
+    if(from)step(from,-amt,'balanceAfterFrom',t);
+    if(to)step(to,amt,'balanceAfterTo',t);
+    const shown=t.balanceAfterFrom!==undefined?t.balanceAfterFrom:t.balanceAfterTo;
+    if(shown!==undefined)t.balanceAfter=shown;
+    else t.balanceNoInit=true;
   });
-  return res;
+}
+function txBalancesAfter(){
+  /* 兼容旧调用：只读取已持久化的字段，不再倒推或累加 */
+  const map={};
+  inBook(DB.tx).forEach(t=>{
+    if(t.balanceAfter!==undefined)map[t.id]=t.balanceAfter;
+    if(t.balanceAfterFrom!==undefined)map[t.id+'|from']=t.balanceAfterFrom;
+    if(t.balanceAfterTo!==undefined)map[t.id+'|to']=t.balanceAfterTo;
+  });
+  return map;
 }
 /* ========== 明细下钻：点击账户/持仓的当前金额查看关联统计明细 ========== */
 /* 账户明细：普通收支按 accountId，互转/内部划转按 fromId / toId */
@@ -2082,11 +2108,17 @@ function rDetail(){
     return (t.accountName||'未指定账户')===fltAcc;
   });
   tx=tx.filter(t=>inRange(t,RANGE.detail));
-  const balMap=txBalancesAfter();
-  const list=tx.map(t=>{
-    const bt=balMap[t.id]!==undefined?`余额 ${money(balMap[t.id])}`:undefined;
-    return txRowHTML(t,null,bt);
-  }).join('')||(fltType!=='all'||fltCat||fltAcc?emptyBox('没有符合筛选条件的明细','可点击上方「清除全部筛选」查看全部',false):emptyBox('暂无账目','记下第一笔日常收支吧',true));
+  /* 直接展示已持久化的 balanceAfter，不在渲染时倒推或重复累加 */
+  const balText=t=>{
+    if(t.balanceNoInit)return '余额 —';
+    let v=t.balanceAfter;
+    if(isDual(t.type)&&fltAcc){
+      if((t.fromName||'')===fltAcc&&t.balanceAfterFrom!==undefined)v=t.balanceAfterFrom;
+      else if((t.toName||'')===fltAcc&&t.balanceAfterTo!==undefined)v=t.balanceAfterTo;
+    }
+    return v===undefined?'余额 —':`余额 ${money(v)}`;
+  };
+  const list=tx.map(t=>txRowHTML(t,null,balText(t))).join('')||(fltType!=='all'||fltCat||fltAcc?emptyBox('没有符合筛选条件的明细','可点击上方「清除全部筛选」查看全部',false):emptyBox('暂无账目','记下第一笔日常收支吧',true));
   const preview=nlConfirmHTML();
   const hasFlt=(fltType!=='all'||fltCat||fltAcc);
   const fltChips=hasFlt?`<div class="flt-chips">
@@ -3982,6 +4014,10 @@ $('fab').onclick=()=>{
 };
 
 /* ========== 初始化 ========== */
+/* 启动时按新口径补齐历史流水余额并持久化（不触发云端推送） */
+recalcBalances();
+DB._localUpdated=new Date().toISOString();
+localStorage.setItem(KEY,JSON.stringify(DB));
 renderNav();render();
 if(loggedIn()&&CLOUD.url&&CLOUD.key){if(CLOUD.auto)cloudAutoSync();else cloudPull(false)}
 </script>
