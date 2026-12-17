@@ -654,7 +654,7 @@ button{cursor:pointer}
 .bg{opacity:.16!important}
 .card,.chart-card{background:#FFFFFF}
 .chart-card{border-color:#D6E4F5;padding:14px 13px;border-radius:16px}
-.chart-card h3{font-size:15px;font-weight:400;color:#1E293B;margin-bottom:8px;line-height:1.35}
+.chart-card h3{font-size:15px;font-weight:700;color:#1E293B;margin-bottom:8px;line-height:1.35}
 .sum-line{font-size:12px;color:#8CA0B3;margin:-2px 0 10px;gap:6px;flex-wrap:nowrap;white-space:nowrap}
 .sum-line b{color:#8CA0B3;font-weight:700}
 .sort-amt{font-size:12px;color:#8CA0B3;font-weight:600}
@@ -666,9 +666,10 @@ button{cursor:pointer}
 .hbar-row .hn{flex:0 0 76px;width:76px;max-width:76px;text-align:left;font-size:12px;font-weight:600;color:#8CA0B3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hbar-row .ht{flex:1 1 auto;max-width:140px;height:8px;border-radius:8px;background:#E2EDF9;min-width:24px}
 .hbar-row .hf{border-radius:8px}
-.hbar-row .hv{flex:0 0 86px;width:86px;min-width:86px;display:flex;flex-direction:column;align-items:flex-end;gap:2px;line-height:1.15;white-space:nowrap}
-.hbar-row .hv b{font-size:13px;font-weight:700;color:#111111;letter-spacing:0}
-.hbar-row .hv .hp{font-size:12px;font-weight:600;color:#8CA0B3}
+.hbar-row .hv{flex:0 0 90px;width:90px;min-width:90px;display:flex;flex-direction:row;align-items:baseline;justify-content:flex-end;gap:3px;line-height:1.15;white-space:nowrap}
+.hbar-row .hv b{font-size:12px;font-weight:700;color:#111111;letter-spacing:0}
+.hbar-row .hv .hs{font-size:10px;font-weight:400;font-style:normal;color:#8CA0B3;flex:none}
+.hbar-row .hv .hp{font-size:10px;font-weight:600;color:#8CA0B3}
 .more-btn{font-size:13px;color:var(--pri-deep);padding:8px}
 .chart-card .empty{font-size:14px;color:#64748B;padding:18px 0}
 .chart-card .hint{font-size:12px;color:#8CA0B3;line-height:1.6}
@@ -678,9 +679,10 @@ button{cursor:pointer}
 .sc-item.on{color:#8CA0B3}
 .stats-note{font-size:12px;color:#8CA0B3;margin-top:8px;text-align:center;line-height:1.5;white-space:nowrap;overflow:visible;text-overflow:clip;letter-spacing:0}
 .report-note{font-size:12px;color:#8CA0B3;letter-spacing:0;white-space:nowrap;overflow:visible;text-overflow:clip}
-/* 结余走势：图表内 Y 轴 / X 轴刻度统一 10px */
-.trend .ylab{font-size:10px;fill:#8CA0B3}
-.trend .xlab{font-size:10px;fill:#8CA0B3}
+/* 结余走势：图表内 Y/X 轴刻度与数据标签统一 12px */
+.trend .ylab{font-size:12px;fill:#8CA0B3}
+.trend .xlab{font-size:12px;fill:#8CA0B3}
+.trend .pt-lab{font-size:12px;font-weight:700}
 </style>
 </head>
 <body>
@@ -1336,7 +1338,7 @@ function barListHTML(key,data,color,total,opts){
   const shown=expanded?rows:rows.slice(0,5);
   const html=shown.map(d=>{
     const attrs=` data-bar-key="${key}" data-bar-name="${escHtml(d.n)}" data-bar-type="${opts.type||''}" data-bar-mode="${opts.accMode?'acc':'cat'}" title="点击查看对应明细"`;
-    return `<div class="hbar-row link"${attrs}><span class="hn" title="${escHtml(d.n)}">${d.e||'✨'} ${escHtml(d.n)}</span><div class="ht"><div class="hf" style="width:${(d.v/max*100).toFixed(1)}%;background:${color||d.c}"></div></div><span class="hv"><b>${money(d.v)}</b>${total?`<span class="hp">${((d.v/total)*100).toFixed(1)}%</span>`:''}</span></div>`;
+    return `<div class="hbar-row link"${attrs}><span class="hn" title="${escHtml(d.n)}">${d.e||'✨'} ${escHtml(d.n)}</span><div class="ht"><div class="hf" style="width:${(d.v/max*100).toFixed(1)}%;background:${color||d.c}"></div></div><span class="hv"><b>${money(d.v)}</b>${total?`<span class="hs">/</span><span class="hp">${((d.v/total)*100).toFixed(1)}%</span>`:''}</span></div>`;
   }).join('');
   const more=all.length>5?`<button class="more-btn" data-more-key="${key}">${expanded?'收起 ▴':'查看全部 '+all.length+' 项 ▾'}</button>`:'';
   return `<div class="hbars">${html}</div>${more}`;
@@ -1406,7 +1408,11 @@ function trendChart(tx,emptyText){
   const dots=pts.map((p,i)=>{
     const cx=+x(i).toFixed(1),cy=+y(p.val).toFixed(1);
     const isHi=i===hiIdx,isLo=i===loIdx;
-    const label=(isHi||isLo)&&pts.length>2?`<text class="pt-lab" x="${cx}" y="${isHi?Math.max(10,cy-10):Math.min(H-12,cy+16)}" text-anchor="middle" fill="${isHi?'#C95B6B':'#3A9D78'}">${pointFmt(p.val)}</text>`:'';
+    const labTxt=pointFmt(p.val);
+    /* 数据标签 12px：按文字宽度钳制在绘图区内，避免压住 Y 轴刻度或被右侧裁切 */
+    const labW=labTxt.length*6.2+4;
+    const labX=Math.min(W-mr-labW/2,Math.max(ml+labW/2,cx));
+    const label=(isHi||isLo)&&pts.length>2?`<text class="pt-lab" x="${labX.toFixed(1)}" y="${isHi?Math.max(10,cy-10):Math.min(H-12,cy+16)}" text-anchor="middle" fill="${isHi?'#C95B6B':'#3A9D78'}">${labTxt}</text>`:'';
     return `<g class="tpt" data-date="${p.d}" data-val="${p.val}" data-net="${p.net}" data-xp="${(cx/W*100).toFixed(2)}" data-yp="${(cy/H*100).toFixed(2)}">
       <title>${p.d} 累计结余 ${money(p.val)}（当日 ${p.net>=0?'+':'−'}${money(Math.abs(p.net))}）</title>
       ${label}
