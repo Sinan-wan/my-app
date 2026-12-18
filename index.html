@@ -946,6 +946,7 @@ async function cloudPull(silent){
     }
     if(!silent&&localDirty()&&!confirm('检测到本机有尚未同步的改动，从云端拉取会覆盖它们。确定仍要拉取云端数据？'))return false;
     DB=arr[0].data;(DB.holdings||[]).forEach(h=>{if(!h.products)h.products=[]});
+    recalcBalances();  // 云端旧数据补齐余额字段，且不改动 _localUpdated
     DB._localUpdated=cloudAt||new Date().toISOString();CLOUD.lastSyncAt=cloudAt||DB._localUpdated;saveCfg();
     localStorage.setItem(KEY,JSON.stringify(DB));render();if(!silent)toast('✓ 已从云端恢复数据');updateSideAccount();return true;
   }catch(e){if(!silent)toast('下载失败：'+e.message);else if(/重新登录/.test(e.message))toast('自动同步已停止：'+e.message);return false}
@@ -4014,9 +4015,8 @@ $('fab').onclick=()=>{
 };
 
 /* ========== 初始化 ========== */
-/* 启动时按新口径补齐历史流水余额并持久化（不触发云端推送） */
+/* 启动时按新口径补齐历史流水余额并持久化：保留原有同步时间戳，不触发云端推送，避免覆盖另一端新数据 */
 recalcBalances();
-DB._localUpdated=new Date().toISOString();
 localStorage.setItem(KEY,JSON.stringify(DB));
 renderNav();render();
 if(loggedIn()&&CLOUD.url&&CLOUD.key){if(CLOUD.auto)cloudAutoSync();else cloudPull(false)}
