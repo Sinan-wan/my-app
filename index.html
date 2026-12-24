@@ -126,6 +126,14 @@ button{cursor:pointer}
 .mini-btn:active{transform:scale(.96)}
 .mini-btn.sec{background:var(--grad2);color:#8CA0B3}
 .mini-btn.danger{background:linear-gradient(135deg,#F8E3E6,#E4A3AC);color:#9E4753}
+.mini-btn:disabled,.mini-btn.cam.off{opacity:.45;filter:grayscale(1);box-shadow:none;cursor:not-allowed}
+.btn:disabled{opacity:.55;box-shadow:none;cursor:not-allowed}
+/* 手机端按钮触控高度 ≥ 40px */
+.nl-row input{min-height:42px}
+.nl-row .mini-btn{min-height:42px}
+.nl-row .mini-btn.mic,.nl-row .mini-btn.cam{min-width:44px;padding:8px 11px}
+.nl-row .mini-btn.add{padding:8px 14px;font-size:12px}
+.nl-acts .btn,.nl-form-acts .btn{min-height:44px}
 .row .mini-btn.danger{padding:5px 8px;font-size:10px}
 
 /* 进度条 */
@@ -182,8 +190,9 @@ button{cursor:pointer}
 /* 一句话记账 */
 .nl-row{display:flex;gap:7px;align-items:center}
 .nl-row input{flex:1;min-width:0;border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-size:12.5px;background:#F5F9FE}
-.mini-btn.mic{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:8px 10px;font-size:15px;background:var(--grad2);color:#8CA0B3;box-shadow:0 3px 8px rgba(133,180,225,.3)}
-.mini-btn.mic svg{display:block}
+.mini-btn.mic,.mini-btn.cam{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:8px 10px;font-size:15px;background:var(--grad2);color:#8CA0B3;box-shadow:0 3px 8px rgba(133,180,225,.3)}
+.mini-btn.mic svg,.mini-btn.cam svg{display:block}
+.mini-btn.cam.loading{background:linear-gradient(135deg,#9FC9EA,#85B4E1);color:#fff;animation:micPulse 1s ease-in-out infinite}
 .mini-btn.mic.recording{background:linear-gradient(135deg,#9FC9EA,#85B4E1);color:#fff;animation:micPulse 1s ease-in-out infinite}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(133,180,225,.55)}50%{box-shadow:0 0 0 6px rgba(133,180,225,0)}}
 .ocr-status,.voice-status{display:none;margin-top:8px;font-size:11px;line-height:1.6;color:var(--pri);background:rgba(224,240,255,.32);border:1px solid rgba(147,197,253,.4);border-radius:10px;padding:8px 10px}
@@ -721,6 +730,7 @@ const ICO_SEARCH="<svg width='13' height='13' viewBox='0 0 24 24' fill='none' st
 const ICO_CAL="<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='vertical-align:-2px'><rect x='3.5' y='5' width='17' height='15.5' rx='3'/><path d='M3.5 10h17M8 3.5V7M16 3.5V7'/></svg>";
 const ICO_MIC="<svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='9' y='3' width='6' height='10' rx='3'/><path d='M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7'/></svg>";
 const ICO_STOP="<svg width='14' height='14' viewBox='0 0 24 24' fill='currentColor'><rect x='6' y='6' width='12' height='12' rx='3'/></svg>";
+const ICO_CAM="<svg width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 8.5A1.5 1.5 0 0 1 4.5 7h2.7l1.3-2h6.9l1.3 2h2.8A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z'/><circle cx='12' cy='13' r='3.3'/></svg>";
 const ICO_BOOK="<svg width='21' height='21' viewBox='0 0 24 24' fill='none' stroke='#85B4E1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='display:block'><path d='M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5z'/><path d='M9 3v16'/></svg>";
 
 
@@ -811,20 +821,54 @@ const CLOUD_PRESET={url:'https://qqfmpsckaenxqdgngpdt.supabase.co',key:'sb_publi
 const CLOUD={url:CLOUD_PRESET.url,key:CLOUD_PRESET.key,user:null,token:'',refreshToken:'',expiresAt:0,auto:false,lastSyncAt:''};
 try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||null;CLOUD.token=c.token||'';CLOUD.refreshToken=c.refreshToken||'';CLOUD.expiresAt=+c.expiresAt||0;CLOUD.auto=!!c.auto;CLOUD.lastSyncAt=c.lastSyncAt||'';if(c.url)CLOUD.url=c.url;if(c.key)CLOUD.key=c.key}}catch(e){}
 const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(CLOUD));
-/* AI 财富顾问配置：只保留硅基流动 Qwen3-8B；Key 仅存本机，不随云端同步 */
+/* AI 财富顾问配置：对话模型可选「硅基流动（直连）」或「智谱 glm-4-flash（转发）」；Key 仅存本机，不随云端同步 */
 const AI_KEY='lg_ai_cfg_v1';
-const AI_MODEL_ID='Qwen/Qwen3-8B';
-const AI_MODEL_NAME='Qwen3-8B';
-const AI_MODEL_VENDOR='硅基流动';
-const AI_CFG={sfKey:'',model:AI_MODEL_ID};
-try{const a=JSON.parse(localStorage.getItem(AI_KEY));if(a){if(a.sfKey)AI_CFG.sfKey=a.sfKey;if(a.model)AI_CFG.model=a.model}}catch(e){}
-/* 仅保留 Qwen3-8B：历史上存过的智谱模型 ID（glm-4.7-flash / glm-4-flash / glm-4-flashx）统一迁移过来 */
-if(!/^Qwen\//i.test(AI_CFG.model||''))AI_CFG.model=AI_MODEL_ID;
+const SF_URL='https://api.siliconflow.cn/v1/chat/completions';
+const SF_MODEL_ID='Qwen/Qwen3-8B';            /* 硅基流动对话模型（浏览器可直连） */
+const AI_MODEL_ID='glm-4-flash';              /* 智谱文本对话 / 文本抽取模型 */
+const AI_MODEL_NAME='GLM-4-Flash';
+const AI_MODEL_VENDOR='智谱';
+const AI_VISION_MODEL_ID='glm-4.6v-flash';    /* 图片识别：智谱 GLM-4.6V-Flash（支持 image_url） */
+const AI_CFG={dialog:'zhipu',key:'',proxy:'',model:AI_MODEL_ID,sfKey:'',sfModel:SF_MODEL_ID,visionModel:AI_VISION_MODEL_ID};
+try{
+  const a=JSON.parse(localStorage.getItem(AI_KEY));
+  if(a){
+    if(a.dialog==='siliconflow'||a.dialog==='zhipu'||a.provider==='siliconflow')AI_CFG.dialog=a.dialog||a.provider;
+    if(a.key)AI_CFG.key=a.key;
+    else if(a.zpKey)AI_CFG.key=a.zpKey;       /* 兼容上一轮：智谱 Key 迁移 */
+    if(a.proxy)AI_CFG.proxy=a.proxy;
+    else if(a.zpProxy)AI_CFG.proxy=a.zpProxy; /* 兼容上一轮：转发地址迁移 */
+    if(a.sfKey)AI_CFG.sfKey=a.sfKey;
+    else if(a.siliconKey)AI_CFG.sfKey=a.siliconKey;
+    if(a.sfModel)AI_CFG.sfModel=a.sfModel;
+    if(a.model)AI_CFG.model=a.model;
+    if(a.visionModel)AI_CFG.visionModel=a.visionModel;
+  }
+}catch(e){}
+if(!AI_CFG.model)AI_CFG.model=AI_MODEL_ID;
+if(!AI_CFG.sfModel)AI_CFG.sfModel=SF_MODEL_ID;
+if(!AI_CFG.visionModel)AI_CFG.visionModel=AI_VISION_MODEL_ID;
+const aiVisionModel=()=>AI_CFG.visionModel||AI_VISION_MODEL_ID;
 const saveAICfg=()=>localStorage.setItem(AI_KEY,JSON.stringify(AI_CFG));
-/* 只用硅基流动直连：浏览器可直接跨域调用（allow-origin:*），不再经过任何云端代理 */
-const aiReady=()=>!!AI_CFG.sfKey;
+/* 当前选择的对话模型供应商：siliconflow（硅基流动直连）/ zhipu（智谱转发） */
+const aiDialog=()=>AI_CFG.dialog==='siliconflow'?'siliconflow':'zhipu';
+const aiDialogModel=()=>aiDialog()==='siliconflow'?(AI_CFG.sfModel||SF_MODEL_ID):(AI_CFG.model||AI_MODEL_ID);
+const aiModelName=()=>aiDialog()==='siliconflow'?aiDialogModel():((AI_CFG.model||AI_MODEL_ID)===AI_MODEL_ID?AI_MODEL_NAME:AI_CFG.model);
+const aiModelFull=()=>aiDialog()==='siliconflow'?('硅基流动 · '+aiDialogModel()):(AI_MODEL_NAME+'（'+AI_MODEL_VENDOR+'）');
+/* 用户侧中转检测：油猴脚本 window.__zhipuProxy 优先，否则用填写的转发地址 */
+const hasZhipuBridge=()=>typeof window.__zhipuProxy==='function';
+const aiProxyReady=()=>hasZhipuBridge()||!!AI_CFG.proxy;
+const aiSfReady=()=>!!AI_CFG.sfKey;
+const aiZhipuReady=()=>!!AI_CFG.key&&aiProxyReady();
+const aiReady=()=>aiDialog()==='siliconflow'?aiSfReady():aiZhipuReady();
+const isIOS=()=>/iP(hone|ad|od)/i.test(navigator.userAgent)||(/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+/* 图片识别置灰条件：图片识别固定走智谱视觉模型，需要转发地址或油猴中转（iOS 无法装油猴，须配置转发地址） */
+const imgCamReady=()=>aiProxyReady();
+const imgCamTip=()=>imgCamReady()?'':(isIOS()
+  ?'📷 图片识别暂不可用：iOS 无法安装油猴脚本，请在「设置 → AI 财富顾问」填入 Cloudflare Worker 转发地址并配置智谱 Key 后使用；也可改用语音或手动输入记账。'
+  :'📷 图片识别暂不可用：请在「设置 → AI 财富顾问」填入 Cloudflare Worker 转发地址并配置智谱 Key，或安装油猴中转脚本；也可改用语音或手动输入记账。');
 /* 当前生效的调用方式（仅用于界面显示） */
-const aiModeText=()=>AI_CFG.sfKey?'硅基流动直连':'';
+const aiModeText=()=>!aiReady()?'':(aiDialog()==='siliconflow'?'硅基流动直连':(hasZhipuBridge()?'油猴中转 · 智谱':'转发地址 · 智谱'));
 const aiUsable=()=>aiReady();
 /* 本地数据带最后修改时间，用于和云端比对，避免旧数据覆盖新数据 */
 function localDirty(){return !CLOUD.lastSyncAt||!!(DB._localUpdated&&DB._localUpdated>CLOUD.lastSyncAt)}
@@ -1879,7 +1923,8 @@ function makeNlDraft(p,raw){
     type,cat,amt:+amt.toFixed(2),accountId,accountName,accHit,
     date:p.date||dstr(new Date()),dateHit:p.dateHit!==false,
     note:p.note||cat,catHit:p.catHit!==false,
-    src:p.src||'local',aiPending:false,aiFailed:false
+    src:p.src||'local',aiPending:false,aiFailed:false,
+    tmpId:'tmp-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)
   };
 }
 function draftAccName(d){return d.accountName&&d.accountName!=='未指定账户'?d.accountName:'未指定账户'}
@@ -1890,8 +1935,8 @@ function nlConfirmHTML(){
   if(!(d.amt>0))warns.push('未识别到金额，请点击金额修改');
   if(!d.accHit||!d.accountName||d.accountName==='未指定账户')warns.push('未识别到账户，已用未指定账户，可点击修改');
   if(!d.dateHit)warns.push('未识别到日期，已用今天，可点击修改');
-  const srcTxt=d.aiPending?'AI 识别中…':(d.src==='ai'?'✨ AI 识别':(d.src==='edited'?'已手动修改':'本地规则识别'));
-  const srcCls=d.aiPending?' pending':(d.src==='ai'?' ai':'');
+  const srcTxt=d.aiPending?'AI 识别中…':(d.src==='ai-image'?'📷 图片识别':(d.src==='ai'?'✨ AI 识别':(d.src==='edited'?'已手动修改':'本地规则识别')));
+  const srcCls=d.aiPending?' pending':((d.src==='ai'||d.src==='ai-image')?' ai':'');
   return `<div class="nl-confirm" id="nlCard">
     <div class="nl-c-head"><span class="nl-c-title">请确认记账信息</span><span class="nl-c-src${srcCls}">${srcTxt}</span></div>
     <div class="nl-fields">
@@ -1994,8 +2039,15 @@ function openNlForm(focusField){
   }
 }
 /* 确认记入：唯一真正写入 DB 的入口 */
+let nlSaveLock=false;
 function confirmNLDraft(){
-  const d=nlDraft;if(!d)return;
+  const d=nlDraft;if(!d||nlSaveLock)return;
+  /* 临时 id 去重：同一确认卡片即使重复触发也只入账一次 */
+  if(d.tmpId&&inBook(DB.tx).some(t=>t.tmpId===d.tmpId)){
+    nlSeq++;nlDraft=null;nlDraftTouched=false;nlLast=null;refreshNLResult();toast('这笔已记入，未重复保存');return;
+  }
+  nlSaveLock=true;
+  try{
   if(!(d.amt>0)){toast('请先填写有效金额');openNlForm('amt');return}
   const type=d.type==='income'?'income':'expense';
   let cat=d.cat||catsOf(type)[0];
@@ -2010,14 +2062,15 @@ function confirmNLDraft(){
     }
     accountId=acc.id;accountName=acc.name||accountName;
   }
-  const nt={id:bid()+'-t'+Date.now(),bookId:bid(),type,cat,note:(d.note||'').trim()||cat,amt:+Number(d.amt).toFixed(2),date:d.date||dstr(new Date()),accountId,accountName};
+  const nt={id:bid()+'-t'+Date.now()+'-'+Math.random().toString(36).slice(2,6),tmpId:d.tmpId||'',bookId:bid(),type,cat,note:(d.note||'').trim()||cat,amt:+Number(d.amt).toFixed(2),date:d.date||dstr(new Date()),accountId,accountName};
   DB.tx.unshift(nt);
   const loanMsg=reconcileLoanForTx(nt);
   nlSeq++;nlDraft=null;nlDraftTouched=false;nlLast=null;
   save();render();
   toast(`已记入：${type==='income'?'收入':'支出'} · ${cat} · ${money(nt.amt)} · ${accountName||'未指定账户'}${loanMsg?' · '+loanMsg:''}`);
+  }finally{nlSaveLock=false}
 }
-/* AI 结构化抽取（仅配置了硅基流动 Key 时启用；失败自动降级本地规则） */
+/* AI 结构化抽取（配置了智谱 Key + 转发地址才启用；失败自动降级本地规则） */
 async function extractNLWithAI(raw){
   const accNames=inBook(DB.accounts).map(a=>a.name).filter(n=>n&&n!=='未指定账户').join('、')||'无';
   const sys=`你是记账解析器。今天是 ${dstr(new Date())}。把用户的一句话记账解析成严格 JSON，只输出 JSON，不要解释或代码块。
@@ -2030,49 +2083,50 @@ JSON 字段：
 4. note 不要照抄整句，去掉金额、账户、日期和分类词，只保留核心动词或对象，例如「吃饭」「打车」，不超过12个字。
 5. amount 必须是数字，不带货币符号。`;
   const txt=await callAI([{role:'system',content:sys},{role:'user',content:raw}],null,12000);
-  let body=String(txt||'').trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
-  const i=body.indexOf('{'),j=body.lastIndexOf('}');
-  if(i>=0&&j>i)body=body.slice(i,j+1);
-  const obj=JSON.parse(body);
-  if(!obj||typeof obj!=='object')throw new Error('AI 返回格式错误');
-  return obj;
+  return parseAIJSON(txt);
 }
+/* 防脏数据：AI 返回逐字段校验后写入草稿，绝不直接写账单 */
 function mergeAIDraft(cur,j){
   j=j||{};
-  const tr=String(j.type||'').toLowerCase();
-  const type=(tr==='income'||tr==='收入')?'income':(tr==='expense'||tr==='支出')?'expense':cur.type;
+  /* type 只能是 expense / income */
+  const tr=String(j.type||'').toLowerCase().trim();
+  const type=(tr==='income'||tr==='收入')?'income':(tr==='expense'||tr==='支出')?'expense':(cur.type==='income'?'income':'expense');
+  /* category 映射到已有分类，未知归「其他」 */
   const cats=type==='income'?INC_CATS:EXP_CATS;
-  let cat=String(j.cat||j.category||'').trim();
+  const otherCat=type==='income'?'其他收入':'其他支出';
+  let cat=String(j.category||j.cat||'').trim();
   if(!cats.includes(cat)){
-    const found=cats.find(c=>c===cat||(cat&&(cat.includes(c)||c.includes(cat))));
-    cat=found||cur.cat;
+    const found=cats.find(c=>c===cat)||cats.find(c=>cat&&(cat.includes(c)||c.includes(cat)));
+    cat=found||otherCat;
   }
-  if(!cats.includes(cat))cat=type==='income'?'工资':'其他支出';
+  if(!cats.includes(cat))cat=otherCat;
+  /* amount 必须是正数 */
   let amt=Number(j.amount!=null?j.amount:j.amt);
-  if(!(amt>0)||!isFinite(amt))amt=cur.amt;
-  let accountName=cur.accountName,accountId=cur.accountId,accHit=cur.accHit;
+  if(!(amt>0)||!isFinite(amt))amt=(cur.amt>0&&isFinite(cur.amt))?cur.amt:0;
+  amt=+amt.toFixed(2);
+  /* account 匹配已有账户（含同义词），否则「未指定账户」 */
+  let accountName='',accountId='',accHit=false;
   const accRaw=String(j.account||j.accountName||'').trim();
-  if(accRaw==='未指定账户'){
-    accountName='';accountId='';accHit=false;
-  }else if(accRaw){
+  if(accRaw&&accRaw!=='未指定账户'){
     const accs=inBook(DB.accounts).filter(a=>a.name&&a.name!=='未指定账户');
-    let ex=accs.find(a=>a.name===accRaw);
-    if(!ex){
-      const nm=normalizeAccName(accRaw);
-      ex=accs.find(a=>a.name===nm)||null;
-      accountName=nm;accountId='';
-    }else{accountName=ex.name;accountId=ex.id}
-    accHit=!!accountName&&accountName!=='未指定账户';
+    const norm=normalizeAccName(accRaw);
+    const ex=accs.find(a=>a.name===accRaw)||accs.find(a=>a.name===norm)||null;
+    if(ex){accountName=ex.name;accountId=ex.id;accHit=true}
   }
+  /* date 格式不合法用当天 */
+  const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(new Date(s.replace(/-/g,'/')).getTime());
   let date=String(j.date||'').trim(),dateHit=true;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||isNaN(new Date(date.replace(/-/g,'/')).getTime())){
-    date=cur.date;dateHit=cur.dateHit;
+  if(!validDate(date)){
+    date=validDate(cur.date||'')?cur.date:dstr(new Date());
+    dateHit=validDate(cur.date||'')&&!!cur.dateHit;
   }
   let note=String(j.note||j.desc||'').trim().replace(/[。，,.;；!！\s]+$/,'').slice(0,20);
   if(!note)note=cur.note;
-  return Object.assign({},cur,{type,cat,amt:+amt.toFixed(2),accountId,accountName,accHit,date,dateHit,note,catHit:true,src:'ai',aiPending:false,aiFailed:false});
+  return Object.assign({},cur,{type,cat,amt,accountId,accountName,accHit,date,dateHit,note,catHit:true,src:'ai',aiPending:false,aiFailed:false});
 }
+let nlAiBusy=false;
 async function recognizeNL(raw){
+  if(nlAiBusy)return;
   const text=String(raw||'').trim();
   if(!text){nlDraft=null;nlSeq++;refreshNLResult();toast('请输入一句话记账内容');return}
   const seq=++nlSeq;
@@ -2083,7 +2137,12 @@ async function recognizeNL(raw){
   const inp=$('nlText');if(inp)inp.value=text;
   refreshNLResult();
   if(nlDraft.amt<=0)toast('未识别到金额，请点击金额修改');
-  if(!nlDraft.aiPending)return;
+  if(!nlDraft.aiPending){
+    if(!aiReady()&&(AI_CFG.key||AI_CFG.sfKey))
+      toast(aiDialog()==='zhipu'&&!aiProxyReady()?'需要配置转发地址才能使用 AI 功能，已用本地规则识别':'对话模型配置未完成，已用本地规则识别');
+    return;
+  }
+  nlAiBusy=true;const goBtn=$('nlGo');if(goBtn)goBtn.disabled=true;
   try{
     const j=await extractNLWithAI(text);
     if(seq!==nlSeq||!nlDraft||nlDraftTouched)return;
@@ -2098,7 +2157,114 @@ async function recognizeNL(raw){
     if(seq===nlSeq&&nlDraft&&!nlDraftTouched){
       nlDraft.aiPending=false;nlDraft.aiFailed=true;refreshNLResult();
     }
+  }finally{nlAiBusy=false;if(goBtn)goBtn.disabled=false}
+}
+/* ===== 图片识别记账：前端压缩 → 视觉模型 JSON 抽取 → 复用确认卡片 ===== */
+const IMG_MAX_SIDE=1024,IMG_QUALITY=0.8,IMG_MAX_BYTES=20*1024*1024;
+/* 前端压缩：最长边 1024px、JPEG 质量 0.8，返回 data:image/jpeg;base64,... */
+function compressImageToBase64(file){
+  return new Promise((resolve,reject)=>{
+    if(!file)return reject(Object.assign(new Error('未选择图片'),{code:'NO_FILE'}));
+    if(!/^image\//.test(file.type||''))return reject(Object.assign(new Error('请选择图片文件（JPG / PNG / WEBP 等）'),{code:'NOT_IMAGE'}));
+    if(file.size>IMG_MAX_BYTES)return reject(Object.assign(new Error('图片过大（超过 20MB）'),{code:'IMG_TOO_LARGE'}));
+    const reader=new FileReader();
+    reader.onerror=()=>reject(Object.assign(new Error('读取图片失败'),{code:'READ_FAIL'}));
+    reader.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(Object.assign(new Error('图片解码失败，请换一张图片'),{code:'DECODE_FAIL'}));
+      img.onload=()=>{
+        try{
+          const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+          if(!w||!h)throw Object.assign(new Error('图片尺寸异常'),{code:'DECODE_FAIL'});
+          const scale=Math.min(1,IMG_MAX_SIDE/Math.max(w,h));
+          const cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
+          const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+          const ctx=cv.getContext('2d');
+          ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,cw,ch); /* 透明背景铺白，避免转 JPEG 变黑 */
+          ctx.drawImage(img,0,0,cw,ch);
+          const dataUrl=cv.toDataURL('image/jpeg',IMG_QUALITY);
+          if(!/^data:image\/jpeg;base64,/.test(dataUrl))throw Object.assign(new Error('图片压缩失败'),{code:'COMPRESS_FAIL'});
+          resolve(dataUrl);
+        }catch(e){reject(e)}
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+/* 调用智谱视觉模型 GLM-4.6V-Flash：走统一转发链路，image_url=data:image/jpeg;base64,...，只返回 JSON */
+async function extractBillImageWithAI(dataUrl){
+  const model=aiVisionModel();
+  const accNames=inBook(DB.accounts).map(a=>a.name).filter(n=>n&&n!=='未指定账户').join('、')||'无';
+  const sys=`你是记账收据/账单识别解析器，擅长识别微信/支付宝/银行卡账单截图。今天是 ${dstr(new Date())}。仔细读取图片中的账单/收据/支付凭证/聊天转账截图，把这笔交易解析成严格 JSON，只输出 JSON，不要解释、不要代码块、不要多余文字。
+JSON 字段：
+{"type":"expense 或 income","amount":数字,"category":"分类","account":"账户名或空字符串","date":"YYYY-MM-DD","note":"核心动词或对象"}
+规则：
+1. 支出分类只能从这些里选：${EXP_CATS.join('、')}；收入分类只能从这些里选：${INC_CATS.join('、')}；不确定的分类填「其他支出」或「其他收入」。
+2. 已有账户：${accNames}。同义简称用标准名：招行/招商→招商银行，微信/零钱→微信，支付宝/花呗→支付宝，邮储/邮政→邮储银行，现金→现金；图中没提到账户则 account 为空字符串。
+3. amount 必须是正数纯数字，不带货币符号；图中金额模糊或识别不到时填 0。
+4. date 为 YYYY-MM-DD，优先取图片上的交易日期，没有则用今天。
+5. note 只保留核心动词或对象（如「吃饭」「打车」「超市」），去掉金额、账户、日期和分类词，不超过12个字。
+6. 若图中是多笔账单或无法识别出明确的一笔交易，amount 填 0。`;
+  const body={model,messages:[
+    {role:'system',content:sys},
+    {role:'user',content:[{type:'text',text:'请识别这张账单图片，按系统要求只返回 JSON。'},{type:'image_url',image_url:{url:dataUrl}}]}
+  ],temperature:0.2,max_tokens:512,stream:false,thinking:{type:'disabled'}};
+  const j=await zhipuRequest(body,60000);
+  return parseAIJSON(pickText(j));
+}
+/* 把图片识别失败原因翻译成明确提示 */
+function imgErrText(e){
+  if(!e)return '识别失败，请重试或手动输入';
+  return zhipuErrText(e)+'，可重试或手动输入';
+}
+/* 图片识别主流程：压缩 → 视觉接口 → 复用确认卡片（确认后才保存） */
+let imgBusy=false,lastImgDataUrl='';
+async function recognizeBillImage(file){
+  if(imgBusy)return;
+  if(!imgCamReady()){toast('需要配置转发地址才能使用 AI 功能，可改用语音或手动输入');return}
+  const st=$('nlImgStatus'),btn=$('nlCam');
+  const showStatus=(msg,err,retry)=>{
+    if(!st)return;
+    st.className='ocr-status show'+(err?' err':'');
+    st.innerHTML='<span>'+escHtml(msg)+'</span>'+(retry?' <button type="button" class="mini-btn sec" id="nlImgRetry" style="margin-left:6px;padding:3px 9px">重试</button>':'');
+    const rb=$('nlImgRetry');if(rb)rb.onclick=()=>{if(lastImgDataUrl)runVision(lastImgDataUrl);else pickBillImage()};
+  };
+  const clearStatus=()=>{if(st){st.className='ocr-status';st.innerHTML=''}};
+  const setBusy=b=>{imgBusy=b;if(btn){btn.classList.toggle('loading',b);btn.disabled=b||!imgCamReady();btn.title=b?'AI 正在识别账单...':(imgCamReady()?'拍照或选图识别账单':'需要配置转发地址才能使用图片识别')}};
+  const runVision=async dataUrl=>{
+    lastImgDataUrl=dataUrl;
+    const seq=++nlSeq;nlDraftTouched=false;
+    setBusy(true);showStatus('⏳ AI 正在识别账单...',false,false);
+    try{
+      const obj=await extractBillImageWithAI(dataUrl);
+      if(seq!==nlSeq)return;
+      const seed=makeNlDraft({type:'expense',cat:'其他支出',amt:0,date:dstr(new Date()),note:'',raw:'📷 图片识别'},'📷 图片识别');
+      nlDraft=mergeAIDraft(seed,obj);
+      nlDraft.raw='📷 图片识别';nlDraft.src='ai-image';nlDraft.aiPending=false;nlDraft.aiFailed=false;
+      clearStatus();refreshNLResult();
+      if(!(nlDraft.amt>0))toast('图片中未识别到明确金额，请点击金额修改');
+    }catch(e){
+      if(seq!==nlSeq)return;
+      showStatus('❌ '+imgErrText(e),true,true);
+    }finally{setBusy(false)}
+  };
+  setBusy(true);showStatus('⏳ AI 正在识别账单...',false,false);
+  try{
+    const dataUrl=await compressImageToBase64(file);
+    await runVision(dataUrl);
+  }catch(e){
+    setBusy(false);showStatus('❌ '+imgErrText(e),true,true);
   }
+}
+function pickBillImage(){
+  openSheet(`<h3>📷 图片识别记账</h3>
+    <div class="hint" style="margin-bottom:12px">拍照或从相册选择账单 / 收据 / 支付截图，AI 自动识别为记账信息，确认后才保存。</div>
+    <div class="btn-row"><button type="button" class="btn add" id="picTake">📸 拍照</button><button type="button" class="btn sec" id="picAlbum">🖼️ 相册选图</button></div>
+    <button type="button" class="close" onclick="closeSheet()">✕</button>`);
+  const go=id=>{const f=$(id);closeSheet();if(f){f.value='';f.click()}};
+  $('picTake').onclick=()=>go('nlCamFile');
+  $('picAlbum').onclick=()=>go('nlImgFile');
 }
 function rDetail(){
   let tx=inBook(DB.tx).slice().sort((a,b)=>b.date.localeCompare(a.date));
@@ -2128,7 +2294,8 @@ function rDetail(){
     ${fltAcc?`<span class="flt-chip">账户：${escHtml(fltAcc)}<button data-clearflt="acc" title="清除账户筛选">✕</button></span>`:''}
     <button class="mini-btn sec" id="clearAllFlt">清除全部筛选</button></div>`:'';
   const rangeTxtR=!RANGE.detail.s&&!RANGE.detail.e?'全部时间':rangeDateText(RANGE.detail.s,RANGE.detail.e);
-  page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" value="${nlDraft?escHtml(nlDraft.raw||''):''}" placeholder="说出或输入一句话记账，如「昨天打车35块」"><button class="mini-btn mic" id="nlMic" title="语音输入识别">${ICO_MIC}</button><button class="mini-btn add" id="nlGo">识别</button></div><div class="voice-status" id="voiceStatus"></div><div id="nlResult">${preview}</div><div class="hint" style="margin-top:6px">输入或语音后先显示确认卡片，可点击任意字段修改；点「确认记入」才会保存。支持「招行」「微信零钱」「花呗」「邮储」等简称。</div></div>
+  const camOk=imgCamReady(),camTip=imgCamTip();
+  page(MODULES[1],`<div class="card"><h3>一句话记账</h3><div class="nl-row"><input id="nlText" value="${nlDraft?escHtml(nlDraft.raw||''):''}" placeholder="说出或输入一句话记账，如「昨天打车35块」"><button class="mini-btn cam${camOk?'':' off'}" id="nlCam" ${camOk?'':'disabled'} title="${camOk?'拍照或选图识别账单':'需要配置转发地址才能使用图片识别'}">${ICO_CAM}</button><button class="mini-btn mic" id="nlMic" title="语音输入识别">${ICO_MIC}</button><button class="mini-btn add" id="nlGo">识别</button></div><input type="file" id="nlImgFile" accept="image/*" style="display:none"><input type="file" id="nlCamFile" accept="image/*" capture="environment" style="display:none">${camTip?`<div class="soft-tip" style="margin-top:8px">${camTip}</div>`:''}<div class="voice-status" id="voiceStatus"></div><div class="ocr-status" id="nlImgStatus"></div><div id="nlResult">${preview}</div><div class="hint" style="margin-top:6px">输入、语音或📷拍照识别后先显示确认卡片，可点击任意字段修改；点「确认记入」才会保存。支持「招行」「微信零钱」「花呗」「邮储」等简称。</div></div>
   <div class="card"><h3>时间筛选</h3><div class="dt-filter-row">${rangePicker('detail')}<button class="mini-btn sec" id="dtReset">清除时间筛选</button><button class="btn-line-danger" id="dtDelAll">一键删除明细</button></div><div class="hint" style="margin-top:6px">${rangeTxtR}，共 ${tx.length} 笔。一键删除会清除所选时间范围内的全部明细；未选时间范围则清除当前账本全部明细。</div></div>
   <div class="card">${fltChips}<div class="filters"><button class="${fltType==='all'?'on':''}" data-f="all">全部</button><button class="${fltType==='expense'?'on':''}" data-f="expense">支出</button><button class="${fltType==='income'?'on':''}" data-f="income">收入</button><button class="${fltType==='transfer'?'on':''}" data-f="transfer">不计收支</button><button class="${fltType==='internal'?'on':''}" data-f="internal">内部划转</button></div>${list}</div>`);
   bindRange('detail');
@@ -2158,6 +2325,11 @@ function rDetail(){
     recognizeNL(raw);
   };
   $('nlText').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('nlGo').click()}};
+  /* ---- 图片识别记账：📷 拍照 / 相册选图 ---- */
+  $('nlCam').onclick=()=>{if(!imgCamReady()){toast('需要配置转发地址才能使用 AI 功能，可改用语音或手动输入');return}pickBillImage()};
+  const onImgPicked=e=>{const f=e.target.files&&e.target.files[0];if(f)recognizeBillImage(f)};
+  $('nlImgFile').onchange=onImgPicked;
+  $('nlCamFile').onchange=onImgPicked;
   /* ---- 语音输入识别（Web Speech API：Chrome / Edge / Safari） ---- */
   const voiceStatus=$('voiceStatus'),nlMic=$('nlMic');
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -2958,8 +3130,7 @@ function aiAnswerLocal(q){
   if(/资产|净资产|理财|持仓/.test(q)){const h=holdingVals();return `净资产 ${money(netAsset())}；贵金属当前持仓金额 ${money(h.gold)}（初始 ${money(h.baseGold)} + 明细净额，手动数量 ${h.base.goldQty}），理财当前持仓金额 ${money(h.fund)}（初始 ${money(h.baseFund)} + 明细净额）。当前持仓金额 = 初始持仓金额 + 购买 − 赎回。`}
   return '我可以帮你分析储蓄率、支出结构、预算超支、攒钱目标和资产持仓。试试点上面的快捷问题，或换一种说法～';
 }
-/* ===== 调用层：硅基流动直连（唯一通道，无代理） ===== */
-const SF_URL='https://api.siliconflow.cn/v1/chat/completions';
+/* ===== 调用层：统一走用户侧转发地址（智谱 Key 放 Authorization，Worker 纯透传） ===== */
 /* 统一请求：带超时、把网络层错误翻译成人话并带上错误类型 */
 async function httpJSON(url,opts,ms){
   const ctl=typeof AbortController!=='undefined'?new AbortController():null;
@@ -2979,46 +3150,106 @@ async function httpJSON(url,opts,ms){
     throw e;
   }finally{if(timer)clearTimeout(timer)}
 }
-/* 把直连硅基流动的失败原因翻译成明确提示（超时 / Key 无效 / 限流 / 其他） */
-function sfErrText(e){
+/* 把智谱 / 转发层的失败原因翻译成明确提示 */
+function zhipuErrText(e){
   if(!e)return '未知错误';
-  if(e.code==='timeout')return '直连超时：硅基流动 45 秒内没有响应，请检查网络后重试';
-  if(e.code==='network')return '直连失败：无法连接 api.siliconflow.cn，请检查手机网络后重试';
-  if(e.status===401)return 'Key 无效或已失效（401），请到设置里重新填写硅基流动 API Key';
-  if(e.status===402)return '账户余额不足（402），请检查硅基流动账户余额';
-  if(e.status===403)return 'Key 无权调用该模型（403），请确认 Key 的权限';
-  if(e.status===429)return '请求过于频繁或额度受限（429），请稍后再试';
+  if(e.code==='NO_KEY')return '未配置智谱 API Key：请到「设置 → AI 财富顾问」填写智谱 Key（open.bigmodel.cn 获取），也可手动输入';
+  if(e.code==='NO_PROXY')return '需要配置转发地址才能使用 AI 功能：请在「设置 → AI 财富顾问」填入 Cloudflare Worker 透传地址，或安装油猴中转脚本';
+  if(e.code==='IMG_TOO_LARGE')return '图片过大（超过 20MB），请压缩或换一张更小的图片重试';
+  if(e.code==='NOT_IMAGE')return '请选择图片文件（JPG / PNG / WEBP 等）';
+  if(e.code==='READ_FAIL'||e.code==='DECODE_FAIL'||e.code==='COMPRESS_FAIL')return '图片读取或压缩失败，请换一张图片重试';
+  if(e.code==='timeout')return '请求超时：智谱 60 秒内未响应，请检查网络后重试，或手动输入';
+  if(e.code==='network')return '跨域/网络失败：无法连接转发地址，请确认已部署 Worker 并填对地址，或手动输入';
+  if(e.status===401)return '智谱 API Key 无效或已过期（401），请到设置里重新填写智谱 Key';
+  if(e.status===402)return '智谱账户余额不足（402），请检查账户余额';
+  if(e.status===403)return '无权访问（403）：请确认转发地址正确且智谱 Key 权限正常';
+  if(e.status===413)return '图片过大，转发层拒绝了请求（413），请换一张更小的图片';
+  if(e.status===429)return '智谱请求过于频繁或额度受限（429），请稍后再试';
+  if(e.status===504)return '转发层连接智谱上游超时（504），请稍后重试';
+  if(e.status>=500)return '智谱或转发层服务暂时异常（HTTP '+e.status+'），请稍后再试';
+  if(e.status===400||e.status===422){
+    const m=String(e.message||'');
+    if(/image|vision|multimodal|visual|图片|视觉|不支持|not support|unsupported/i.test(m))
+      return '模型不支持图片：当前视觉模型「'+aiVisionModel()+'」不支持 image_url，请改用 '+AI_VISION_MODEL_ID+'，或手动输入';
+  }
+  if(e.message==='空响应')return '智谱返回了空回答，请重试';
+  return '智谱返回错误'+(e.status?'（HTTP '+e.status+'）':'')+'：'+e.message;
+}
+/* 硅基流动直连的失败原因翻译（与智谱区分，避免误导） */
+function siliconflowErrText(e){
+  if(!e)return '未知错误';
+  if(e.code==='NO_SF_KEY')return '未配置硅基流动 API Key：请到「设置 → AI 财富顾问」填写硅基流动 Key（siliconflow.cn 获取），或切换为智谱 glm-4-flash';
+  if(e.code==='timeout')return '请求超时：硅基流动 45 秒内未响应，请检查网络后重试';
+  if(e.code==='network')return '网络/跨域失败：无法连接硅基流动接口，请检查网络后重试';
+  if(e.status===401)return '硅基流动 API Key 无效或已过期（401），请到设置里重新填写';
+  if(e.status===402)return '硅基流动账户余额不足（402），请检查账户余额';
+  if(e.status===403)return '无权访问（403）：请确认硅基流动 Key 权限正常';
+  if(e.status===429)return '硅基流动请求过于频繁或额度受限（429），请稍后再试';
   if(e.status>=500)return '硅基流动服务暂时异常（HTTP '+e.status+'），请稍后再试';
   if(e.message==='空响应')return '硅基流动返回了空回答，请重试';
   return '硅基流动返回错误'+(e.status?'（HTTP '+e.status+'）':'')+'：'+e.message;
 }
+function aiErrText(e){return aiDialog()==='siliconflow'?siliconflowErrText(e):zhipuErrText(e)}
 function pickText(j){
   const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;
   let s=m&&(m.content||m.reasoning_content);
   if(!s||!String(s).replace(/<think>[\s\S]*?<\/think>/g,'').trim())throw new Error('空响应');
   return String(s).replace(/<think>[\s\S]*?<\/think>/g,'').trim();
 }
-/* 直连硅基流动：浏览器可直接跨域调用（allow-origin:*），国内网络可用 */
-async function callDirectSF(messages,model,ms){
-  if(!AI_CFG.sfKey)throw new Error('未配置硅基流动 API Key');
-  const body={model,messages,temperature:0.7,max_tokens:1024,stream:false,enable_thinking:false}; // 关闭思考模式，响应更快
-  try{
-    const j=await httpJSON(SF_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.sfKey},body:JSON.stringify(body)},ms||45000);
-    return pickText(j);
-  }catch(e){const x=new Error(sfErrText(e));x.status=e&&e.status;x.code=e&&e.code;throw x}
+/* 清洗 ```json 代码块、截取首尾花括号，再安全 parse */
+function parseAIJSON(text){
+  let t=String(text||'').trim()
+    .replace(/^```(?:json|JSON)?\s*/,'').replace(/\s*```$/,'').trim()
+    .replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+  const i=t.indexOf('{'),k=t.lastIndexOf('}');
+  if(i<0||k<=i)throw Object.assign(new Error('模型未返回有效 JSON，可重试或手动输入'),{code:'BAD_JSON'});
+  t=t.slice(i,k+1);
+  let obj;try{obj=JSON.parse(t)}catch(e){throw Object.assign(new Error('模型未返回有效 JSON，可重试或手动输入'),{code:'BAD_JSON'})}
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Object.assign(new Error('模型返回格式错误'),{code:'BAD_JSON'});
+  return obj;
 }
-/* 唯一路由：只直连硅基流动；没填 Key 立即报错，不请求任何代理、不等待超时 */
+/* 唯一请求出口：文本 AI 与图片识别都走这里；key 原样放 Authorization，转发层不存不缓存 */
+async function zhipuRequest(body,ms){
+  if(!AI_CFG.key)throw Object.assign(new Error('未配置智谱 API Key'),{code:'NO_KEY'});
+  const bridge=hasZhipuBridge(),proxy=AI_CFG.proxy;
+  if(!bridge&&!proxy)throw Object.assign(new Error('需要配置转发地址才能使用 AI 功能'),{code:'NO_PROXY'});
+  let j;
+  try{
+    if(bridge){
+      /* 油猴脚本（若安装）用 GM_xmlhttpRequest 直连智谱，作为增强通道 */
+      j=await window.__zhipuProxy(AI_CFG.key,body);
+    }else{
+      j=await httpJSON(proxy,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.key},body:JSON.stringify(body)},ms||60000);
+    }
+  }catch(e){
+    const x=new Error(zhipuErrText(e));x.status=e&&e.status;x.code=e&&e.code;throw x;
+  }
+  return j;
+}
+/* 硅基流动直连：文本对话与一句话记账抽取走这里，无需转发地址 */
+async function siliconflowRequest(messages,modelOverride,ms){
+  if(!AI_CFG.sfKey)throw Object.assign(new Error('未配置硅基流动 API Key'),{code:'NO_SF_KEY'});
+  const body={model:modelOverride||AI_CFG.sfModel||SF_MODEL_ID,messages,temperature:0.7,max_tokens:1024,stream:false};
+  let j;
+  try{
+    j=await httpJSON(SF_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+AI_CFG.sfKey},body:JSON.stringify(body)},ms||45000);
+  }catch(e){
+    const x=new Error(siliconflowErrText(e));x.status=e&&e.status;x.code=e&&e.code;throw x;
+  }
+  return pickText(j);
+}
+/* 文本 AI 唯一入口：按当前选择的对话模型分流到硅基流动或智谱 */
 async function callAI(messages,modelOverride,ms){
-  if(!AI_CFG.sfKey)throw new Error('未配置硅基流动 API Key');
+  if(aiDialog()==='siliconflow')return siliconflowRequest(messages,modelOverride,ms||45000);
   const model=modelOverride||AI_CFG.model||AI_MODEL_ID;
-  return await callDirectSF(messages,model,ms);
+  const body={model,messages,temperature:0.7,max_tokens:1024,stream:false};
+  const j=await zhipuRequest(body,ms||45000);
+  return pickText(j);
 }
 const AI_SYS='你是「记账工作台」App 里的 AI 财富顾问。请用简体中文、亲切简洁地回答用户关于个人财务的问题，基于提供的账本数据给出具体分析和可执行建议。回答控制在 120 字以内，不要使用 markdown 标题，不要编造数据。';
-const aiModelName=()=>AI_MODEL_NAME;
-const aiModelFull=()=>AI_MODEL_NAME+'（'+AI_MODEL_VENDOR+'）';
 /* 问答：调用模型，失败降级本地规则 */
 async function aiAnswer(q){
-  if(!AI_CFG.sfKey)return aiAnswerLocal(q)+'\n\n（未配置硅基流动 API Key，已用本地规则回答。请到「设置 → AI 财富顾问」填写 Key）';
+  if(!aiReady())return aiAnswerLocal(q)+'\n\n（'+(aiDialog()==='siliconflow'?'未配置硅基流动 API Key':(AI_CFG.key?'需要配置转发地址才能使用 AI 功能':'未配置智谱 API Key 或转发地址'))+'，已用本地规则回答。请到「设置 → AI 财富顾问」填写）';
   const msgs=[{role:'system',content:AI_SYS+'\n\n【当前账本数据】\n'+aiContext()},{role:'user',content:q}];
   try{return await callAI(msgs)}
   catch(e){return aiAnswerLocal(q)+`\n\n（AI 服务暂不可用：${e.message}，已用本地规则回答）`}
@@ -3046,12 +3277,16 @@ function aiSectionHTML(){
 function bindAISection(){
   const box=()=>$('chatBox');
   const scrollBottom=()=>{const b=box();if(b)b.scrollTop=b.scrollHeight};
+  let chatBusy=false;
   const ask=async q=>{
-    if(!q)return;
-    chatLog.push({q:escHtml(q),a:'<span style="color:#8CA0B3">思考中…</span>'});render();scrollBottom();
-    const a=await aiAnswer(q);
-    chatLog[chatLog.length-1].a=escHtml(a).replace(/\n/g,'<br>');
-    render();scrollBottom();
+    if(!q||chatBusy)return;
+    chatBusy=true;const sb=$('chatSend');if(sb)sb.disabled=true;
+    try{
+      chatLog.push({q:escHtml(q),a:'<span style="color:#8CA0B3">思考中…</span>'});render();scrollBottom();
+      const a=await aiAnswer(q);
+      chatLog[chatLog.length-1].a=escHtml(a).replace(/\n/g,'<br>');
+      render();scrollBottom();
+    }finally{chatBusy=false;const sb2=$('chatSend');if(sb2)sb2.disabled=false}
   };
   $('content').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>ask(b.dataset.q));
   const send=$('chatSend');if(send)send.onclick=()=>{const q=$('chatInput').value.trim();ask(q)};
@@ -3093,7 +3328,7 @@ function rSettings(){
   page(MODULES[11],`
   <div class="card"><h3>我的账本</h3>${books}<button class="btn add" id="newBook">＋ 新建账本</button></div>
   <div class="card"><h3 class="fold-title" id="foldCloud">账号与云端 <span class="arrow">▸ 点击展开</span></h3><div class="hint">当前账号：${u}　云端已预置配置，可登录 / 注册并同步</div><div class="soft-tip">登录状态会自动续期，若过期请重新登录。</div></div>
-  <div class="card"><h3 class="fold-title" id="foldAI">AI 财富顾问 <span class="arrow">▸ 点击展开</span></h3><div class="hint">模型：${aiModelFull()}　状态：${aiReady()?'<span style="color:var(--green)">已启用 ✅（'+aiModeText()+'）</span>':'<span style="color:var(--muted)">未配置 API Key（使用本地规则）</span>'}</div></div>
+  <div class="card"><h3 class="fold-title" id="foldAI">AI 财富顾问 <span class="arrow">▸ 点击展开</span></h3><div class="hint">对话模型：${aiModelFull()}　状态：${aiReady()?'<span style="color:var(--green)">已启用 ✅（'+aiModeText()+'）</span>':(aiDialog()==='siliconflow'?'<span style="color:var(--muted)">未配置硅基流动 API Key（使用本地规则）</span>':(AI_CFG.key?'<span style="color:#9E4753">需要配置转发地址才能使用 AI 功能</span>':'<span style="color:var(--muted)">未配置智谱 API Key（使用本地规则）</span>'))}</div></div>
   <div class="card"><h3>数据导入 / 导出</h3>
     <button class="btn" id="billImpBtn" style="width:100%">导入账单并识别</button>
     <div class="btn-row" style="margin-top:8px"><button class="btn-ghost dual" id="expData" title="导出完整 JSON 备份"><b>导出 JSON</b><small>完整备份</small></button><button class="btn-ghost dual" id="expCsv" title="导出当前账本明细为 CSV 表格"><b>导出 CSV</b><small>表格数据</small></button></div>
@@ -3132,33 +3367,67 @@ function cloudSheet(){
   }
 }
 function aiCfgSheet(){
-  const on=aiReady(), clearLabel='清除配置';
-  const statusTxt=aiReady()?'<span style="color:var(--green)">已启用 ✅</span>（硅基流动直连）':'<span style="color:var(--muted)">未配置 API Key（使用本地规则）</span>';
+  const sf=aiDialog()==='siliconflow', on=aiReady();
+  const statusTxt=on?'<span style="color:var(--green)">已启用 ✅（'+aiModeText()+'）</span>'
+    :(sf?'<span style="color:var(--muted)">未配置硅基流动 API Key（使用本地规则）</span>'
+        :(AI_CFG.key?'<span style="color:#9E4753">需要配置转发地址才能使用 AI 功能</span>':'<span style="color:var(--muted)">未配置智谱 API Key（使用本地规则）</span>'));
+  const bridgeTxt=hasZhipuBridge()
+    ?'<span style="color:var(--green)">已检测到油猴中转脚本 ✅</span>'
+    :(AI_CFG.proxy?'<span style="color:var(--green)">已填写转发地址 ✅</span>':'<span style="color:var(--muted)">未填转发地址（可装油猴脚本或填下方地址）</span>');
+  const seg=(id,label,active)=>`<button type="button" class="btn ${active?'add':'sec'}" id="${id}" style="flex:1;min-width:0;font-size:12.5px;padding:11px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label}</button>`;
+  const hasCfg=AI_CFG.key||AI_CFG.proxy||AI_CFG.sfKey;
   openSheet(`<h3>AI 财富顾问配置</h3>
-    <div class="hint" style="margin-bottom:10px">模型：<b>Qwen3-8B</b>（硅基流动）。它允许浏览器直接调用，<b>国内网络可用</b>，只需填入你自己的硅基流动 API Key。<br>当前状态：${statusTxt}</div>
-    <div class="field"><label>硅基流动 API Key</label><input id="aiSfKey" type="password" placeholder="pk- 开头（旧版为 sk-），cloud.siliconflow.cn 免费获取" value="${escHtml(AI_CFG.sfKey)}"></div>
-    <div class="hint" style="margin:-2px 0 10px">Key 只保存在本机浏览器，不会上传或同步到任何地方；不填 Key 时使用本地规则回答。</div>
-    <div class="btn-row" style="margin-top:6px"><button class="btn add" id="aiSave">保存并启用</button>${on?'<button class="btn sec" id="aiClear">'+clearLabel+'</button>':''}</div>
+    <div class="hint" style="margin-bottom:8px">当前状态：${statusTxt}<br>拍照记账模型：<b>${AI_VISION_MODEL_ID}</b>（智谱视觉模型，需转发地址）</div>
+    <div class="field"><label>对话模型（二选一）</label>
+      <div class="btn-row" style="margin-top:2px">${seg('aiVendorSf','硅基流动（直连）',sf)}${seg('aiVendorZp','智谱 glm-4-flash',!sf)}</div>
+    </div>
+    <div id="aiSfBlock" style="display:${sf?'':'none'}">
+      <div class="hint" style="margin:-2px 0 8px">硅基流动支持浏览器<b>直连</b>，无需转发地址；Key 以 <code>sk-</code> / <code>pk-</code> 开头，仅存本机。</div>
+      <div class="field"><label>硅基流动 API Key</label><input id="aiSfKey" type="password" placeholder="siliconflow.cn 控制台获取的 API Key" value="${escHtml(AI_CFG.sfKey)}"></div>
+      <div class="field"><label>硅基流动对话模型</label><input id="aiSfModel" placeholder="${SF_MODEL_ID}" value="${escHtml(AI_CFG.sfModel||SF_MODEL_ID)}"></div>
+    </div>
+    <div id="aiZpBlock" style="display:${sf?'none':''}">
+      <div class="hint" style="margin:-2px 0 8px">智谱国内版禁止浏览器直连，文本 AI 与图片识别统一经<b>转发地址</b>透传（极简 Cloudflare Worker，不存 Key、不缓存、不写数据库）。中转状态：${bridgeTxt}</div>
+      <div class="field"><label>智谱 API Key</label><input id="aiKey" type="password" placeholder="open.bigmodel.cn 控制台获取的 API Key" value="${escHtml(AI_CFG.key)}"></div>
+      <div class="field"><label>转发地址 / 代理地址（默认留空）</label><input id="aiProxy" placeholder="https://xxx.yyy.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
+      <div class="field"><label>智谱文本模型</label><input id="aiModel" placeholder="${AI_MODEL_ID}" value="${escHtml(AI_CFG.model||AI_MODEL_ID)}"></div>
+      <div class="field"><label>图片识别模型</label><input id="aiVisionModel" placeholder="${AI_VISION_MODEL_ID}" value="${escHtml(aiVisionModel())}"></div>
+    </div>
+    <div class="hint" style="margin:-2px 0 10px"><b>🔒 Key 仅存本地浏览器，不会上传服务器</b>（两套 Key 与转发地址都只存 localStorage，不随云端同步）。前端将 Key 放在 <code>Authorization: Bearer ...</code> 头里原样发给对应接口。</div>
+    <div class="btn-row" style="margin-top:6px"><button class="btn add" id="aiSave">保存并启用</button>${hasCfg?'<button class="btn sec" id="aiClear">清除配置</button>':''}</div>
     <button class="btn sec" id="aiTest" style="width:100%;margin-top:8px">${ICO_SEARCH} 测试连接</button>
-    <div class="hint" style="margin-top:8px">仅直连硅基流动，不经过任何代理；调用失败时自动退回本地规则，功能不会中断。</div>
+    <div class="hint" style="margin-top:8px">识别结果均先显示确认卡片，点「确认记入」才保存。iOS 无法装油猴脚本时，填 Worker 转发地址 + 智谱 Key 即可使用拍照识别。</div>
     <button class="close" onclick="closeSheet()">✕</button>`);
-  $('aiSave').onclick=()=>{
-    const sf=$('aiSfKey').value.trim();
-    if(!sf){toast('请填写硅基流动 API Key');return}
-    AI_CFG.sfKey=sf;
-    aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();
-    toast('AI 财富顾问已启用（'+aiModelFull()+' · '+aiModeText()+'）');
+  const collect=()=>{
+    AI_CFG.sfKey=$('aiSfKey').value.trim();
+    AI_CFG.sfModel=$('aiSfModel').value.trim()||SF_MODEL_ID;
+    AI_CFG.key=$('aiKey').value.trim();
+    AI_CFG.proxy=$('aiProxy').value.trim().replace(/\/+$/,'');
+    AI_CFG.model=$('aiModel').value.trim()||AI_MODEL_ID;
+    AI_CFG.visionModel=$('aiVisionModel').value.trim()||AI_VISION_MODEL_ID;
   };
-  if($('aiClear'))$('aiClear').onclick=()=>{AI_CFG.sfKey='';aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();toast('已清除配置，恢复本地规则')};
+  const switchTo=v=>{collect();AI_CFG.dialog=v;saveAICfg();aiCfgSheet()};
+  $('aiVendorSf').onclick=()=>switchTo('siliconflow');
+  $('aiVendorZp').onclick=()=>switchTo('zhipu');
+  $('aiSave').onclick=()=>{
+    collect();
+    aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();
+    toast(aiReady()?'AI 配置已保存（'+aiModeText()+' · '+aiModelName()+'）':(sf?'已保存，还需填写硅基流动 API Key':'已保存，还需配置转发地址才能使用 AI 功能'));
+  };
+  if($('aiClear'))$('aiClear').onclick=()=>{AI_CFG.key='';AI_CFG.proxy='';AI_CFG.sfKey='';aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();toast('已清除配置，恢复本地规则')};
   $('aiTest').onclick=async()=>{
-    const sf=$('aiSfKey').value.trim();
-    if(!sf){toast('请先填写硅基流动 API Key');return}
+    const snap=Object.assign({},AI_CFG);
+    collect();
+    if(aiDialog()==='siliconflow'){
+      if(!AI_CFG.sfKey){toast('请先填写硅基流动 API Key');Object.assign(AI_CFG,snap);return}
+    }else{
+      if(!AI_CFG.key){toast('请先填写智谱 API Key');Object.assign(AI_CFG,snap);return}
+      if(!hasZhipuBridge()&&!AI_CFG.proxy){toast('需要配置转发地址才能使用 AI 功能');Object.assign(AI_CFG,snap);return}
+    }
     toast('测试中…');
-    const old=AI_CFG.sfKey;
-    AI_CFG.sfKey=sf;
     try{const r=await callAI([{role:'user',content:'请只回复两个字：正常'}]);toast('✅ 连接成功：'+r.slice(0,30))}
-    catch(e){toast('❌ 连接失败：'+(e.message||'请检查 Key'))}
-    finally{AI_CFG.sfKey=old}
+    catch(e){toast('❌ 连接失败：'+(e.message||'请检查 Key 与配置'))}
+    finally{Object.assign(AI_CFG,snap)}
   };
 }
 function sqlSheet(){
