@@ -3154,15 +3154,15 @@ async function httpJSON(url,opts,ms){
 function zhipuErrText(e){
   if(!e)return '未知错误';
   if(e.code==='NO_KEY')return '未配置智谱 API Key：请到「设置 → AI 财富顾问」填写智谱 Key（open.bigmodel.cn 获取），也可手动输入';
-  if(e.code==='NO_PROXY')return '需要配置转发地址才能使用 AI 功能：请在「设置 → AI 财富顾问」填入 Cloudflare Worker 透传地址，或安装油猴中转脚本';
+  if(e.code==='NO_PROXY')return '需要配置转发地址才能使用 AI 功能：请在「设置 → AI 财富顾问」填入 Cloudflare Worker 透传地址（自定义域名或 workers.dev），或安装油猴中转脚本，也可手动输入';
   if(e.code==='IMG_TOO_LARGE')return '图片过大（超过 20MB），请压缩或换一张更小的图片重试';
   if(e.code==='NOT_IMAGE')return '请选择图片文件（JPG / PNG / WEBP 等）';
   if(e.code==='READ_FAIL'||e.code==='DECODE_FAIL'||e.code==='COMPRESS_FAIL')return '图片读取或压缩失败，请换一张图片重试';
   if(e.code==='timeout')return '请求超时：智谱 60 秒内未响应，请检查网络后重试，或手动输入';
-  if(e.code==='network')return '跨域/网络失败：无法连接转发地址，请确认已部署 Worker 并填对地址，或手动输入';
+  if(e.code==='network')return '跨域/网络失败：无法连接转发地址，请确认已部署 Worker 并填对转发地址（*.workers.dev 在部分国内网络不可达时可改用自定义域名，或换 Netlify 代理地址），也可手动输入';
   if(e.status===401)return '智谱 API Key 无效或已过期（401），请到设置里重新填写智谱 Key';
   if(e.status===402)return '智谱账户余额不足（402），请检查账户余额';
-  if(e.status===403)return '无权访问（403）：请确认转发地址正确且智谱 Key 权限正常';
+  if(e.status===403)return '无权访问（403）：请确认转发地址已正确绑定 Worker、前端域名在允许列表内且智谱 Key 权限正常';
   if(e.status===413)return '图片过大，转发层拒绝了请求（413），请换一张更小的图片';
   if(e.status===429)return '智谱请求过于频繁或额度受限（429），请稍后再试';
   if(e.status===504)return '转发层连接智谱上游超时（504），请稍后重试';
@@ -3387,9 +3387,9 @@ function aiCfgSheet(){
       <div class="field"><label>硅基流动对话模型</label><input id="aiSfModel" placeholder="${SF_MODEL_ID}" value="${escHtml(AI_CFG.sfModel||SF_MODEL_ID)}"></div>
     </div>
     <div id="aiZpBlock" style="display:${sf?'none':''}">
-      <div class="hint" style="margin:-2px 0 8px">智谱国内版禁止浏览器直连，文本 AI 与图片识别统一经<b>转发地址</b>透传（极简 Cloudflare Worker，不存 Key、不缓存、不写数据库）。中转状态：${bridgeTxt}</div>
+      <div class="hint" style="margin:-2px 0 8px">智谱国内版禁止浏览器直连，文本 AI 与图片识别统一经<b>转发地址</b>透传（极简 Cloudflare Worker 或 Netlify Function，不存 Key、不缓存、不写数据库）。中转状态：${bridgeTxt}</div>
+      <div class="field"><label>转发地址 / 代理地址（默认留空）</label><input id="aiProxy" placeholder="https://ai.你的域名.com 或 https://xxx.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
       <div class="field"><label>智谱 API Key</label><input id="aiKey" type="password" placeholder="open.bigmodel.cn 控制台获取的 API Key" value="${escHtml(AI_CFG.key)}"></div>
-      <div class="field"><label>转发地址 / 代理地址（默认留空）</label><input id="aiProxy" placeholder="https://xxx.yyy.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
       <div class="field"><label>智谱文本模型</label><input id="aiModel" placeholder="${AI_MODEL_ID}" value="${escHtml(AI_CFG.model||AI_MODEL_ID)}"></div>
       <div class="field"><label>图片识别模型</label><input id="aiVisionModel" placeholder="${AI_VISION_MODEL_ID}" value="${escHtml(aiVisionModel())}"></div>
     </div>
