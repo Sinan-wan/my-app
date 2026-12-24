@@ -2124,9 +2124,17 @@ function mergeAIDraft(cur,j){
   if(!note)note=cur.note;
   return Object.assign({},cur,{type,cat,amt,accountId,accountName,accHit,date,dateHit,note,catHit:true,src:'ai',aiPending:false,aiFailed:false});
 }
-let nlAiBusy=false;
+let nlAiBusy=false,imgBusy=false;
+/* 统一请求锁：文本识别 / 图片识别共用，任一进行中则同时禁用「识别」与拍照按钮，防止连点触发限流 */
+function syncNLBtns(){
+  const busy=nlAiBusy||imgBusy;
+  const go=$('nlGo'),cam=$('nlCam'),retry=$('nlImgRetry');
+  if(go)go.disabled=busy;
+  if(cam){cam.classList.toggle('loading',imgBusy);cam.disabled=busy||!imgCamReady();cam.title=busy?'AI 正在识别...':(imgCamReady()?'拍照或选图识别账单':'需要配置转发地址才能使用图片识别')}
+  if(retry)retry.disabled=busy;
+}
 async function recognizeNL(raw){
-  if(nlAiBusy)return;
+  if(nlAiBusy||imgBusy)return;
   const text=String(raw||'').trim();
   if(!text){nlDraft=null;nlSeq++;refreshNLResult();toast('请输入一句话记账内容');return}
   const seq=++nlSeq;
@@ -2142,7 +2150,7 @@ async function recognizeNL(raw){
       toast(aiDialog()==='zhipu'&&!aiProxyReady()?'需要配置转发地址才能使用 AI 功能，已用本地规则识别':'对话模型配置未完成，已用本地规则识别');
     return;
   }
-  nlAiBusy=true;const goBtn=$('nlGo');if(goBtn)goBtn.disabled=true;
+  nlAiBusy=true;syncNLBtns();
   try{
     const j=await extractNLWithAI(text);
     if(seq!==nlSeq||!nlDraft||nlDraftTouched)return;
@@ -2157,7 +2165,7 @@ async function recognizeNL(raw){
     if(seq===nlSeq&&nlDraft&&!nlDraftTouched){
       nlDraft.aiPending=false;nlDraft.aiFailed=true;refreshNLResult();
     }
-  }finally{nlAiBusy=false;if(goBtn)goBtn.disabled=false}
+  }finally{nlAiBusy=false;syncNLBtns()}
 }
 /* ===== 图片识别记账：前端压缩 → 视觉模型 JSON 抽取 → 复用确认卡片 ===== */
 const IMG_MAX_SIDE=1024,IMG_QUALITY=0.8,IMG_MAX_BYTES=20*1024*1024;
@@ -2216,37 +2224,54 @@ JSON 字段：
 /* 把图片识别失败原因翻译成明确提示 */
 function imgErrText(e){
   if(!e)return '识别失败，请重试或手动输入';
+  if(e&&e.status===429)return '智谱免费视觉模型并发/频率受限（429），已自动重试一次仍失败，请稍后再试、在设置里切换视觉模型，或手动输入';
   return zhipuErrText(e)+'，可重试或手动输入';
 }
-/* 图片识别主流程：压缩 → 视觉接口 → 复用确认卡片（确认后才保存） */
-let imgBusy=false,lastImgDataUrl='';
+/* 图片识别主流程：压缩 → 视觉接口（429 自动等 5 秒重试一次）→ 复用确认卡片（确认后才保存） */
+const IMG_RETRY_DELAY_MS=5000;
+let lastImgDataUrl='';
 async function recognizeBillImage(file){
-  if(imgBusy)return;
+  if(imgBusy||nlAiBusy)return;
   if(!imgCamReady()){toast('需要配置转发地址才能使用 AI 功能，可改用语音或手动输入');return}
-  const st=$('nlImgStatus'),btn=$('nlCam');
+  const st=$('nlImgStatus');
   const showStatus=(msg,err,retry)=>{
     if(!st)return;
     st.className='ocr-status show'+(err?' err':'');
     st.innerHTML='<span>'+escHtml(msg)+'</span>'+(retry?' <button type="button" class="mini-btn sec" id="nlImgRetry" style="margin-left:6px;padding:3px 9px">重试</button>':'');
-    const rb=$('nlImgRetry');if(rb)rb.onclick=()=>{if(lastImgDataUrl)runVision(lastImgDataUrl);else pickBillImage()};
+    const rb=$('nlImgRetry');if(rb)rb.onclick=()=>{if(imgBusy||nlAiBusy)return;if(lastImgDataUrl)runVision(lastImgDataUrl);else pickBillImage()};
   };
   const clearStatus=()=>{if(st){st.className='ocr-status';st.innerHTML=''}};
-  const setBusy=b=>{imgBusy=b;if(btn){btn.classList.toggle('loading',b);btn.disabled=b||!imgCamReady();btn.title=b?'AI 正在识别账单...':(imgCamReady()?'拍照或选图识别账单':'需要配置转发地址才能使用图片识别')}};
+  const setBusy=b=>{imgBusy=b;syncNLBtns()};
   const runVision=async dataUrl=>{
     lastImgDataUrl=dataUrl;
     const seq=++nlSeq;nlDraftTouched=false;
     setBusy(true);showStatus('⏳ AI 正在识别账单...',false,false);
     try{
-      const obj=await extractBillImageWithAI(dataUrl);
+      let obj=null,lastErr=null;
+      /* 429 限流时自动等待 5 秒后重试一次；两次都失败才显示带「重试」按钮的错误提示 */
+      for(let attempt=0;attempt<2;attempt++){
+        try{
+          obj=await extractBillImageWithAI(dataUrl);lastErr=null;break;
+        }catch(e){
+          lastErr=e;
+          if(seq!==nlSeq)return;
+          if(e&&e.status===429&&attempt===0){
+            showStatus('⏳ 触发限流（429），5 秒后自动重试一次…',false,false);
+            await new Promise(r=>setTimeout(r,IMG_RETRY_DELAY_MS));
+            if(seq!==nlSeq)return;
+            showStatus('⏳ AI 正在重试识别账单…',false,false);
+            continue;
+          }
+          break;
+        }
+      }
       if(seq!==nlSeq)return;
+      if(lastErr||!obj){showStatus('❌ '+imgErrText(lastErr||new Error('识别失败')),true,true);return}
       const seed=makeNlDraft({type:'expense',cat:'其他支出',amt:0,date:dstr(new Date()),note:'',raw:'📷 图片识别'},'📷 图片识别');
       nlDraft=mergeAIDraft(seed,obj);
       nlDraft.raw='📷 图片识别';nlDraft.src='ai-image';nlDraft.aiPending=false;nlDraft.aiFailed=false;
       clearStatus();refreshNLResult();
       if(!(nlDraft.amt>0))toast('图片中未识别到明确金额，请点击金额修改');
-    }catch(e){
-      if(seq!==nlSeq)return;
-      showStatus('❌ '+imgErrText(e),true,true);
     }finally{setBusy(false)}
   };
   setBusy(true);showStatus('⏳ AI 正在识别账单...',false,false);
@@ -2254,7 +2279,8 @@ async function recognizeBillImage(file){
     const dataUrl=await compressImageToBase64(file);
     await runVision(dataUrl);
   }catch(e){
-    setBusy(false);showStatus('❌ '+imgErrText(e),true,true);
+    showStatus('❌ '+imgErrText(e),true,true);
+    setBusy(false);
   }
 }
 function pickBillImage(){
@@ -2326,7 +2352,8 @@ function rDetail(){
   };
   $('nlText').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('nlGo').click()}};
   /* ---- 图片识别记账：📷 拍照 / 相册选图 ---- */
-  $('nlCam').onclick=()=>{if(!imgCamReady()){toast('需要配置转发地址才能使用 AI 功能，可改用语音或手动输入');return}pickBillImage()};
+  $('nlCam').onclick=()=>{if(imgBusy||nlAiBusy||!imgCamReady()){toast(imgBusy||nlAiBusy?'AI 正在识别中，请稍候':'需要配置转发地址才能使用 AI 功能，可改用语音或手动输入');return}pickBillImage()};
+  syncNLBtns();
   const onImgPicked=e=>{const f=e.target.files&&e.target.files[0];if(f)recognizeBillImage(f)};
   $('nlImgFile').onchange=onImgPicked;
   $('nlCamFile').onchange=onImgPicked;
@@ -3391,7 +3418,10 @@ function aiCfgSheet(){
       <div class="field"><label>转发地址 / 代理地址（默认留空）</label><input id="aiProxy" placeholder="https://ai.你的域名.com 或 https://xxx.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
       <div class="field"><label>智谱 API Key</label><input id="aiKey" type="password" placeholder="open.bigmodel.cn 控制台获取的 API Key" value="${escHtml(AI_CFG.key)}"></div>
       <div class="field"><label>智谱文本模型</label><input id="aiModel" placeholder="${AI_MODEL_ID}" value="${escHtml(AI_CFG.model||AI_MODEL_ID)}"></div>
-      <div class="field"><label>图片识别模型</label><input id="aiVisionModel" placeholder="${AI_VISION_MODEL_ID}" value="${escHtml(aiVisionModel())}"></div>
+      <div class="field"><label>图片识别模型</label><input id="aiVisionModel" placeholder="${AI_VISION_MODEL_ID}" value="${escHtml(aiVisionModel())}">
+        <div class="filters" style="margin-top:7px">${['glm-4.6v-flash','glm-4v-flash','glm-4.6v-flashx','glm-4.5v'].map(m=>`<button type="button" data-vision="${m}" class="${aiVisionModel()===m?'on':''}" style="font-size:11px;padding:5px 9px">${m}${m==='glm-4.6v-flash'||m==='glm-4v-flash'?' 免费':''}</button>`).join('')}</div>
+        <div class="hint" style="margin:7px 0 0">⚠ 智谱<b>免费视觉模型有并发/频率限制</b>，短时间连续识别容易返回 429 限流；遇到 429 时 App 会自动等待 5 秒重试一次，仍失败再提示稍后再试。可切换上方其它模型（付费模型额度更宽裕），或稍等片刻再试。<br>注意：<code>glm-4-flash</code> 是纯文本模型<b>不支持图片识别</b>，拍照请选用带 <code>v</code> 的视觉模型（如 <code>glm-4.6v-flash</code>、<code>glm-4v-flash</code>）。</div>
+      </div>
     </div>
     <div class="hint" style="margin:-2px 0 10px"><b>🔒 Key 仅存本地浏览器，不会上传服务器</b>（两套 Key 与转发地址都只存 localStorage，不随云端同步）。前端将 Key 放在 <code>Authorization: Bearer ...</code> 头里原样发给对应接口。</div>
     <div class="btn-row" style="margin-top:6px"><button class="btn add" id="aiSave">保存并启用</button>${hasCfg?'<button class="btn sec" id="aiClear">清除配置</button>':''}</div>
@@ -3409,6 +3439,10 @@ function aiCfgSheet(){
   const switchTo=v=>{collect();AI_CFG.dialog=v;saveAICfg();aiCfgSheet()};
   $('aiVendorSf').onclick=()=>switchTo('siliconflow');
   $('aiVendorZp').onclick=()=>switchTo('zhipu');
+  $('sheet').querySelectorAll('[data-vision]').forEach(b=>b.onclick=()=>{
+    $('aiVisionModel').value=b.dataset.vision;
+    $('sheet').querySelectorAll('[data-vision]').forEach(x=>x.classList.toggle('on',x===b));
+  });
   $('aiSave').onclick=()=>{
     collect();
     aiInsightCache='';bindAISection._insightDone=false;saveAICfg();closeSheet();
