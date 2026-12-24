@@ -821,14 +821,16 @@ const CLOUD_PRESET={url:'https://qqfmpsckaenxqdgngpdt.supabase.co',key:'sb_publi
 const CLOUD={url:CLOUD_PRESET.url,key:CLOUD_PRESET.key,user:null,token:'',refreshToken:'',expiresAt:0,auto:false,lastSyncAt:''};
 try{const c=JSON.parse(localStorage.getItem(CFG_KEY));if(c){CLOUD.user=c.user||null;CLOUD.token=c.token||'';CLOUD.refreshToken=c.refreshToken||'';CLOUD.expiresAt=+c.expiresAt||0;CLOUD.auto=!!c.auto;CLOUD.lastSyncAt=c.lastSyncAt||'';if(c.url)CLOUD.url=c.url;if(c.key)CLOUD.key=c.key}}catch(e){}
 const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(CLOUD));
-/* AI 财富顾问配置：对话模型可选「硅基流动（直连）」或「智谱 glm-4-flash（转发）」；Key 仅存本机，不随云端同步 */
+/* AI 财富顾问配置：文本模型 Qwen/Qwen3-8B（硅基流动直连）/ glm-4-flash（智谱转发）二选一；
+   视觉模型 glm-4v-flash / glm-4.6v-flash 二选一；Key 仅存本机，不随云端同步 */
 const AI_KEY='lg_ai_cfg_v1';
 const SF_URL='https://api.siliconflow.cn/v1/chat/completions';
-const SF_MODEL_ID='Qwen/Qwen3-8B';            /* 硅基流动对话模型（浏览器可直连） */
-const AI_MODEL_ID='glm-4-flash';              /* 智谱文本对话 / 文本抽取模型 */
+const SF_MODEL_ID='Qwen/Qwen3-8B';            /* 文本模型 A：硅基流动（浏览器可直连） */
+const AI_MODEL_ID='glm-4-flash';              /* 文本模型 B：智谱（转发地址） */
 const AI_MODEL_NAME='GLM-4-Flash';
 const AI_MODEL_VENDOR='智谱';
-const AI_VISION_MODEL_ID='glm-4.6v-flash';    /* 图片识别：智谱 GLM-4.6V-Flash（支持 image_url） */
+const AI_VISION_MODEL_ID='glm-4.6v-flash';    /* 视觉模型默认：智谱 GLM-4.6V-Flash（支持 image_url） */
+const AI_VISION_MODELS=['glm-4v-flash','glm-4.6v-flash'];
 const AI_CFG={dialog:'zhipu',key:'',proxy:'',model:AI_MODEL_ID,sfKey:'',sfModel:SF_MODEL_ID,visionModel:AI_VISION_MODEL_ID};
 try{
   const a=JSON.parse(localStorage.getItem(AI_KEY));
@@ -840,15 +842,12 @@ try{
     else if(a.zpProxy)AI_CFG.proxy=a.zpProxy; /* 兼容上一轮：转发地址迁移 */
     if(a.sfKey)AI_CFG.sfKey=a.sfKey;
     else if(a.siliconKey)AI_CFG.sfKey=a.siliconKey;
-    if(a.sfModel)AI_CFG.sfModel=a.sfModel;
-    if(a.model)AI_CFG.model=a.model;
     if(a.visionModel)AI_CFG.visionModel=a.visionModel;
   }
 }catch(e){}
-if(!AI_CFG.model)AI_CFG.model=AI_MODEL_ID;
-if(!AI_CFG.sfModel)AI_CFG.sfModel=SF_MODEL_ID;
-if(!AI_CFG.visionModel)AI_CFG.visionModel=AI_VISION_MODEL_ID;
-const aiVisionModel=()=>AI_CFG.visionModel||AI_VISION_MODEL_ID;
+AI_CFG.model=AI_MODEL_ID;AI_CFG.sfModel=SF_MODEL_ID;
+if(!AI_VISION_MODELS.includes(AI_CFG.visionModel))AI_CFG.visionModel=AI_VISION_MODEL_ID;
+const aiVisionModel=()=>AI_VISION_MODELS.includes(AI_CFG.visionModel)?AI_CFG.visionModel:AI_VISION_MODEL_ID;
 const saveAICfg=()=>localStorage.setItem(AI_KEY,JSON.stringify(AI_CFG));
 /* 当前选择的对话模型供应商：siliconflow（硅基流动直连）/ zhipu（智谱转发） */
 const aiDialog=()=>AI_CFG.dialog==='siliconflow'?'siliconflow':'zhipu';
@@ -3401,26 +3400,26 @@ function aiCfgSheet(){
   const bridgeTxt=hasZhipuBridge()
     ?'<span style="color:var(--green)">已检测到油猴中转脚本 ✅</span>'
     :(AI_CFG.proxy?'<span style="color:var(--green)">已填写转发地址 ✅</span>':'<span style="color:var(--muted)">未填转发地址（可装油猴脚本或填下方地址）</span>');
-  const seg=(id,label,active)=>`<button type="button" class="btn ${active?'add':'sec'}" id="${id}" style="flex:1;min-width:0;font-size:12.5px;padding:11px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label}</button>`;
+  const seg=(id,label,active,extra)=>`<button type="button" class="btn ${active?'add':'sec'}" id="${id}" ${extra||''} style="flex:1;min-width:0;font-size:12.5px;padding:11px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label}</button>`;
+  const vis=aiVisionModel();
   const hasCfg=AI_CFG.key||AI_CFG.proxy||AI_CFG.sfKey;
   openSheet(`<h3>AI 财富顾问配置</h3>
-    <div class="hint" style="margin-bottom:8px">当前状态：${statusTxt}<br>拍照记账模型：<b>${AI_VISION_MODEL_ID}</b>（智谱视觉模型，需转发地址）</div>
-    <div class="field"><label>对话模型（二选一）</label>
-      <div class="btn-row" style="margin-top:2px">${seg('aiVendorSf','硅基流动（直连）',sf)}${seg('aiVendorZp','智谱 glm-4-flash',!sf)}</div>
+    <div class="hint" style="margin-bottom:8px">当前状态：${statusTxt}<br>文本模型：<b>${aiDialogModel()}</b>　拍照模型：<b>${vis}</b>（智谱视觉模型，需转发地址）</div>
+    <div class="field"><label>文本模型（二选一）</label>
+      <div class="btn-row" style="margin-top:2px">${seg('aiVendorSf','Qwen/Qwen3-8B',sf,'data-dialog="siliconflow"')}${seg('aiVendorZp','glm-4-flash',!sf,'data-dialog="zhipu"')}</div>
+      <div class="hint" style="margin:6px 0 0"><code>Qwen/Qwen3-8B</code> 走硅基流动<b>直连</b>（无需转发地址）；<code>glm-4-flash</code> 走智谱<b>转发地址</b>。切换后自动显示对应配置项。</div>
     </div>
     <div id="aiSfBlock" style="display:${sf?'':'none'}">
-      <div class="hint" style="margin:-2px 0 8px">硅基流动支持浏览器<b>直连</b>，无需转发地址；Key 以 <code>sk-</code> / <code>pk-</code> 开头，仅存本机。</div>
+      <div class="hint" style="margin:-2px 0 8px">硅基流动支持浏览器<b>直连</b>，固定使用 <code>${SF_MODEL_ID}</code>；Key 以 <code>sk-</code> / <code>pk-</code> 开头，仅存本机。</div>
       <div class="field"><label>硅基流动 API Key</label><input id="aiSfKey" type="password" placeholder="siliconflow.cn 控制台获取的 API Key" value="${escHtml(AI_CFG.sfKey)}"></div>
-      <div class="field"><label>硅基流动对话模型</label><input id="aiSfModel" placeholder="${SF_MODEL_ID}" value="${escHtml(AI_CFG.sfModel||SF_MODEL_ID)}"></div>
     </div>
     <div id="aiZpBlock" style="display:${sf?'none':''}">
       <div class="hint" style="margin:-2px 0 8px">智谱国内版禁止浏览器直连，文本 AI 与图片识别统一经<b>转发地址</b>透传（极简 Cloudflare Worker 或 Netlify Function，不存 Key、不缓存、不写数据库）。中转状态：${bridgeTxt}</div>
       <div class="field"><label>转发地址 / 代理地址（默认留空）</label><input id="aiProxy" placeholder="https://ai.你的域名.com 或 https://xxx.workers.dev" value="${escHtml(AI_CFG.proxy)}"></div>
       <div class="field"><label>智谱 API Key</label><input id="aiKey" type="password" placeholder="open.bigmodel.cn 控制台获取的 API Key" value="${escHtml(AI_CFG.key)}"></div>
-      <div class="field"><label>智谱文本模型</label><input id="aiModel" placeholder="${AI_MODEL_ID}" value="${escHtml(AI_CFG.model||AI_MODEL_ID)}"></div>
-      <div class="field"><label>图片识别模型</label><input id="aiVisionModel" placeholder="${AI_VISION_MODEL_ID}" value="${escHtml(aiVisionModel())}">
-        <div class="filters" style="margin-top:7px">${['glm-4.6v-flash','glm-4v-flash','glm-4.6v-flashx','glm-4.5v'].map(m=>`<button type="button" data-vision="${m}" class="${aiVisionModel()===m?'on':''}" style="font-size:11px;padding:5px 9px">${m}${m==='glm-4.6v-flash'||m==='glm-4v-flash'?' 免费':''}</button>`).join('')}</div>
-        <div class="hint" style="margin:7px 0 0">⚠ 智谱<b>免费视觉模型有并发/频率限制</b>，短时间连续识别容易返回 429 限流；遇到 429 时 App 会自动等待 5 秒重试一次，仍失败再提示稍后再试。可切换上方其它模型（付费模型额度更宽裕），或稍等片刻再试。<br>注意：<code>glm-4-flash</code> 是纯文本模型<b>不支持图片识别</b>，拍照请选用带 <code>v</code> 的视觉模型（如 <code>glm-4.6v-flash</code>、<code>glm-4v-flash</code>）。</div>
+      <div class="field"><label>图片识别模型（二选一）</label>
+        <div class="btn-row" style="margin-top:2px">${seg('aiVis4v','glm-4v-flash',vis==='glm-4v-flash','data-vision="glm-4v-flash"')}${seg('aiVis46v','glm-4.6v-flash',vis!=='glm-4v-flash','data-vision="glm-4.6v-flash"')}</div>
+        <div class="hint" style="margin:7px 0 0">⚠ 智谱<b>免费视觉模型有并发/频率限制</b>，短时间连续识别容易返回 429 限流；遇到 429 时 App 会自动等待 5 秒重试一次，仍失败再提示稍后再试。可在上方两个免费视觉模型间切换，或稍等片刻再试；两个模型均为免费额度。</div>
       </div>
     </div>
     <div class="hint" style="margin:-2px 0 10px"><b>🔒 Key 仅存本地浏览器，不会上传服务器</b>（两套 Key 与转发地址都只存 localStorage，不随云端同步）。前端将 Key 放在 <code>Authorization: Bearer ...</code> 头里原样发给对应接口。</div>
@@ -3430,18 +3429,16 @@ function aiCfgSheet(){
     <button class="close" onclick="closeSheet()">✕</button>`);
   const collect=()=>{
     AI_CFG.sfKey=$('aiSfKey').value.trim();
-    AI_CFG.sfModel=$('aiSfModel').value.trim()||SF_MODEL_ID;
+    AI_CFG.sfModel=SF_MODEL_ID;
     AI_CFG.key=$('aiKey').value.trim();
     AI_CFG.proxy=$('aiProxy').value.trim().replace(/\/+$/,'');
-    AI_CFG.model=$('aiModel').value.trim()||AI_MODEL_ID;
-    AI_CFG.visionModel=$('aiVisionModel').value.trim()||AI_VISION_MODEL_ID;
+    AI_CFG.model=AI_MODEL_ID;
   };
   const switchTo=v=>{collect();AI_CFG.dialog=v;saveAICfg();aiCfgSheet()};
   $('aiVendorSf').onclick=()=>switchTo('siliconflow');
   $('aiVendorZp').onclick=()=>switchTo('zhipu');
   $('sheet').querySelectorAll('[data-vision]').forEach(b=>b.onclick=()=>{
-    $('aiVisionModel').value=b.dataset.vision;
-    $('sheet').querySelectorAll('[data-vision]').forEach(x=>x.classList.toggle('on',x===b));
+    collect();AI_CFG.visionModel=b.dataset.vision;saveAICfg();aiCfgSheet();
   });
   $('aiSave').onclick=()=>{
     collect();
